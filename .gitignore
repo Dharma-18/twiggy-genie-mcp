@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+dist/
+.env
+*.db
+*.log
+# Competition pages copied from the portal: not part of the project
+problem_statement.txt
+full_brief.txt
+scoring.txt

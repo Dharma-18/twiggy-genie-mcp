@@ -1,0 +1,62 @@
+"""Settings and business rules, in one place."""
+
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(ROOT / ".env")
+
+DATASET_DIR = ROOT / "dataset"
+IS_PRODUCTION = os.getenv("APP_ENV", "development") == "production"
+
+DATABASE_URL = os.getenv("DATABASE_URL") or f"sqlite:///{(ROOT / 'twiggy.db').as_posix()}"
+# Neon and Render hand out postgres:// URLs; SQLAlchemy needs the driver name.
+for prefix in ("postgres://", "postgresql://"):
+    if DATABASE_URL.startswith(prefix):
+        DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL[len(prefix):]
+
+JWT_SECRET = os.getenv("JWT_SECRET") or ""
+if not JWT_SECRET:
+    if IS_PRODUCTION:
+        raise RuntimeError("JWT_SECRET must be set in production")
+    JWT_SECRET = "local-development-secret-not-for-production"
+TOKEN_DAYS = 45  # Test tokens must outlive the judging window.
+
+# Ordering rules
+CONFIRMATION_MINUTES = 10
+HIGH_VALUE_LIMIT = 2000  # Rupees. Above this we ask the user a second time.
+MAX_QUANTITY = 50
+
+# Delivery model: straight-line distance x road factor, at city traffic speed.
+ROAD_FACTOR = 1.3
+TRAVEL_KMPH = 25
+
+# Order simulator: seconds after placing at which each status starts.
+# Compressed so a whole delivery can be watched in four minutes.
+ORDER_TIMELINE = [
+    ("PLACED", 0),
+    ("ACCEPTED", 30),
+    ("PREPARING", 90),
+    ("OUT_FOR_DELIVERY", 150),
+    ("DELIVERED", 240),
+]
+CANCELLABLE = {"PLACED", "ACCEPTED"}
+
+# City centre, used as the user's location until they set a more exact one.
+CITIES = {
+    "Bengaluru": (12.9716, 77.5946),
+    "Mumbai": (19.0760, 72.8777),
+    "Delhi": (28.6139, 77.2090),
+    "Hyderabad": (17.3850, 78.4867),
+    "Chennai": (13.0827, 80.2707),
+    "Pune": (18.5204, 73.8567),
+}
+CITY_ALIASES = {
+    "bangalore": "Bengaluru",
+    "bombay": "Mumbai",
+    "new delhi": "Delhi",
+    "madras": "Chennai",
+    "poona": "Pune",
+}

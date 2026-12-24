@@ -1,0 +1,70 @@
+# Architecture
+
+```mermaid
+flowchart LR
+    A[Claude, Cursor, MCP Inspector] -->|Bearer token| M["/mcp: 8 tools"]
+    W[Genie web app, planned] --> R["/api: REST"]
+    G[Genie agent, planned] --> M
+    M --> S[Services: catalog, cart, orders]
+    R --> S
+    S --> K[guardrails.py]
+    S --> D[(Postgres)]
+```
+
+Everything runs in one FastAPI process. REST and MCP are thin layers over the same services, so a rule cannot hold in one and be missing from the other.
+
+| File in `backend/app` | Job |
+|---|---|
+| `guardrails.py` | Diet, allergen and spending rules. Plain functions |
+| `catalog.py` | Search, menus, delivery time |
+| `cart.py` | One cart per user, one restaurant at a time |
+| `orders.py` | Preview, confirmation id, placing, order status |
+| `mcp_server.py` | The 8 tools and the Bearer check |
+| `api.py` | REST endpoints and `/api/eval/token` |
+| `security.py` | Password hashing and tokens |
+| `models.py`, `schemas.py` | Tables, typed inputs and outputs |
+
+## Data model
+
+```mermaid
+erDiagram
+    USERS ||--o{ CART_ITEMS : has
+    USERS ||--o{ ORDER_PREVIEWS : confirms
+    USERS ||--o{ ORDERS : places
+    RESTAURANTS ||--o{ DISHES : serves
+    DISHES ||--o{ CART_ITEMS : in
+    ORDER_PREVIEWS ||--o| ORDERS : becomes
+```
+
+`orders.confirmation_id` is unique, so the database itself prevents one confirmation from making two orders. Orders keep a copy of their items, so later price changes do not alter history.
+
+## Why the confirmation id lives in code
+
+A prompt can ask a model to wait for a yes, but a prompt injection or a mistake can make it skip that step. `place_order` therefore needs a row that only `preview_order` can create. The id:
+
+1. belongs to one user,
+2. expires after 10 minutes,
+3. works once, claimed with an atomic `UPDATE ... WHERE used_at IS NULL`,
+4. is tied to a hash of the dishes, quantities, prices and address, so any change needs a new preview.
+
+Above ₹2,000 or the user's own budget, the first `place_order` call does not order. It returns a second id, and the user has to be asked again.
+
+**Limit:** the server cannot see whether an outside assistant really asked its user. It guarantees that a preview was made and nothing changed since. Genie will also check for the user's yes in its own code.
+
+## Guardrails
+
+- **Checked three times:** on `add_to_cart`, `preview_order` and `place_order`, because a profile or restaurant can change in between.
+- **Allergens** use the dataset labels plus the dish name, in case a label is missing. Allergens the dataset does not cover, such as sesame, are kept and reported as unverifiable.
+- **Prompt injection:** 8 restaurant descriptions contain hidden instructions. No stored description is ever sent out. The API writes its own from typed fields, which works for wordings a filter would miss.
+- **The delivery address** comes only from the profile. No tool accepts one.
+
+## Trade-offs
+
+| Choice | Why | Cost |
+|---|---|---|
+| Order status is calculated from the time since placing | No background job, so restarts lose nothing and the free database can sleep | Not driven by real events |
+| Stateless MCP | Restarts never break a client | No server-initiated messages |
+| Search filters mostly in Python | A city has about 500 dishes, and one readable function covers delivery time and safety | Would move into SQL for a large catalogue |
+| Bearer token instead of OAuth | The contract asks for it, and it is simple to test | Clients that only support OAuth cannot connect |
+| Tables created at startup | Simple for a five-day project | A long-lived product needs migrations |
+| SQLite locally, Postgres live | No setup to run it | Tests need to run on both |
