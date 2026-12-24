@@ -14,7 +14,7 @@ from .db import get_db
 from .errors import ServiceError
 from .models import User
 from .schemas import (
-    AddToCartIn, CartOut, LoginIn, MenuResult, OrderOut, PlaceOrderIn, PlaceOrderOut,
+    AddToCartIn, CartOut, Diet, LoginIn, MenuResult, OrderOut, PlaceOrderIn, PlaceOrderOut,
     Preferences, PreviewOut, ProfileIn, ProfileOut, SearchResult, SignupIn, TokenOut,
 )
 from .security import DUMMY_HASH, create_token, current_user, hash_password, verify_password
@@ -96,7 +96,7 @@ def search_restaurants(
     user: Me, db: Db,
     query: Annotated[str | None, Query(max_length=100)] = None,
     cuisine: str | None = None,
-    veg_only: bool = False,
+    diet: Diet | None = None,
     max_price: Annotated[int | None, Query(ge=1)] = None,
     min_rating: Annotated[float | None, Query(ge=0, le=5)] = None,
     max_eta_minutes: Annotated[int | None, Query(ge=1)] = None,
@@ -107,7 +107,7 @@ def search_restaurants(
     limit: Annotated[int, Query(ge=1, le=20)] = 10,
 ):
     return catalog.search(
-        db, user, query=query, cuisine=cuisine, veg_only=veg_only, max_price=max_price,
+        db, user, query=query, cuisine=cuisine, diet=diet, max_price=max_price,
         min_rating=min_rating, max_eta_minutes=max_eta_minutes, min_spice=min_spice, max_spice=max_spice,
         include_closed=include_closed, sort_by=sort_by, limit=limit,
     )

@@ -11,9 +11,12 @@ Order food from any AI assistant over MCP. Twiggy is a food delivery backend in 
 | M1 Auth and profile | API done, web pages to do |
 | M2 Commerce API | Done |
 | M3 MCP server, 8 tools | Done |
-| M4 Genie agent | To do |
-| M5 Guardrails in code | Done for API and MCP |
-| M6 Evals | To do |
+| M4 Genie agent | Code done and tested with a scripted model. Not yet run on a real one; chat page to do |
+| M5 Guardrails in code | Done |
+| M6 Evals | Script done, no results yet |
+| G1 Streaming with tool trace | API done, page to do |
+| G2 Memory of past orders | In the agent, not yet run on a real model |
+| G3 Live order tracking | API done, page to do |
 
 ## Get a test token
 
@@ -57,7 +60,7 @@ Needs Python 3.12.
 python -m venv .venv
 .venv\Scripts\activate              # Windows. Elsewhere: source .venv/bin/activate
 pip install -r backend/requirements-dev.txt
-cp .env.example .env                # The defaults work: SQLite, no keys needed
+cp .env.example .env                # Works as is with SQLite. Add a model key to use Genie
 cd backend
 uvicorn app.main:app --reload
 ```
@@ -77,6 +80,18 @@ Set `TEST_DATABASE_URL` to run the same tests on Postgres (without `-n`).
 
 **If local MCP calls fail with "peer unexpectedly closed connection":** some antivirus web filters rewrite local HTTP replies. Run the server and client in Docker instead.
 
+## Evals
+
+```bash
+python evals/run.py http://localhost:8000
+```
+
+Runs all 40 sample intents through Genie's real chat endpoint, says yes to previews, and grades the outcome against the raw dataset files. It needs a server with a model key in `.env`.
+
+No results yet.
+
+Some intents name a dish nobody in that city sells, such as chicken biryani in Delhi. Those count as a success only if Genie says so and does not add something else unasked.
+
 ## Behaviour worth knowing
 
 - **Prices** have no added fees, so "under ₹300" means the cart total.
@@ -88,4 +103,4 @@ Set `TEST_DATABASE_URL` to run the same tests on Postgres (without `-n`).
 
 | Date | Tool | Used for |
 |---|---|---|
-| 24 Dec 2026 | Claude Code (Claude Opus 5.6) | Dataset analysis, stack choice, and writing the backend, MCP server, tests and docs |
+| 24 Dec 2026 | Claude Code (Claude Opus 5.6) | Dataset analysis, stack choice, and writing the backend, MCP server, Genie agent, evals, tests and docs |

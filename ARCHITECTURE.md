@@ -4,7 +4,9 @@
 flowchart LR
     A[Claude, Cursor, MCP Inspector] -->|Bearer token| M["/mcp: 8 tools"]
     W[Genie web app, planned] --> R["/api: REST"]
-    G[Genie agent, planned] --> M
+    R -->|/api/chat| G[Genie agent]
+    G -->|MCP client| M
+    G --> L[Gemini, backup Groq]
     M --> S[Services: catalog, cart, orders]
     R --> S
     S --> K[guardrails.py]
@@ -20,6 +22,10 @@ Everything runs in one FastAPI process. REST and MCP are thin layers over the sa
 | `cart.py` | One cart per user, one restaurant at a time |
 | `orders.py` | Preview, confirmation id, placing, order status |
 | `mcp_server.py` | The 8 tools and the Bearer check |
+| `agent.py` | Genie: one chat turn, from message to tool calls to reply |
+| `understand.py` | Detects a clear yes and stated limits, without a model |
+| `llm.py` | Streaming model client with a backup provider |
+| `chat.py` | Streaming chat and live order status |
 | `api.py` | REST endpoints and `/api/eval/token` |
 | `security.py` | Password hashing and tokens |
 | `models.py`, `schemas.py` | Tables, typed inputs and outputs |
@@ -31,6 +37,7 @@ erDiagram
     USERS ||--o{ CART_ITEMS : has
     USERS ||--o{ ORDER_PREVIEWS : confirms
     USERS ||--o{ ORDERS : places
+    USERS ||--o| CONVERSATIONS : has
     RESTAURANTS ||--o{ DISHES : serves
     DISHES ||--o{ CART_ITEMS : in
     ORDER_PREVIEWS ||--o| ORDERS : becomes
@@ -49,7 +56,23 @@ A prompt can ask a model to wait for a yes, but a prompt injection or a mistake 
 
 Above ₹2,000 or the user's own budget, the first `place_order` call does not order. It returns a second id, and the user has to be asked again.
 
-**Limit:** the server cannot see whether an outside assistant really asked its user. It guarantees that a preview was made and nothing changed since. Genie will also check for the user's yes in its own code.
+**Limit:** the server cannot see whether an outside assistant really asked its user. It guarantees that a preview was made and nothing changed since. Genie closes that gap with its own check, described below.
+
+## Genie
+
+Genie is a plain loop: send the chat to the model, run the tools it asks for, repeat, at most 8 times. It reaches the tools through a real MCP client on our own `/mcp`, with the user's token.
+
+**The model never gets `place_order`.** Code calls it, and only when the last thing shown was a preview and the user's whole message is a clear yes. "Yes but make it two" is not one, so it goes back to the model and needs a new preview. The preview text is also written by code, so the user confirms real numbers.
+
+**How it decides to ask or act:**
+
+- *Act* if the message names anything searchable: a dish, cuisine, taste, price or time.
+- *Ask* if there is nothing to search for ("something nice") or it refers to something missing ("make it two" with an empty cart). Asking is a tool, `ask_user`, which ends the turn, so Genie asks one question at a time and evals can detect it.
+- *Code always asks* before placing an order, again above ₹2,000 or the user's budget, and before replacing a cart from another restaurant.
+
+The first two are the model's judgement, guided by the prompt. The last is enforced.
+
+**Limits said in chat**, such as "no peanuts" or "under 300", are read by code and added to every search and cart call, even if the model forgets them. The reader knows common English phrasings only; the saved profile is the reliable place for an allergy.
 
 ## Guardrails
 

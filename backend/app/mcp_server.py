@@ -20,7 +20,7 @@ from . import cart, catalog, orders
 from .db import SessionLocal
 from .errors import ServiceError
 from .models import User
-from .schemas import CartOut, MenuResult, OrderOut, PlaceOrderOut, PreviewOut, SearchResult
+from .schemas import CartOut, Diet, MenuResult, OrderOut, PlaceOrderOut, PreviewOut, SearchResult
 from .security import user_id_from_header
 
 INSTRUCTIONS = """Order food from Twiggy for the signed-in user.
@@ -54,7 +54,7 @@ def search_restaurants(
     ctx: Context,
     query: Annotated[str | None, Field(description="Dish, restaurant or cuisine words, e.g. 'paneer biryani'. Leave out words like 'spicy' or 'cheap' and use the filters.", max_length=100)] = None,
     cuisine: Annotated[str | None, Field(description="South Indian, North Indian, Chinese, Street Food, Healthy, Seafood, Biryani or Desserts")] = None,
-    veg_only: Annotated[bool, Field(description="Only vegetarian dishes. The user's saved diet always applies.")] = False,
+    diet: Annotated[Diet | None, Field(description="Stricter diet for this request, e.g. veg. The saved diet always applies.")] = None,
     max_price: Annotated[int | None, Field(description="Highest price of one dish, in rupees", ge=1)] = None,
     min_rating: Annotated[float | None, Field(description="Lowest restaurant rating", ge=0, le=5)] = None,
     max_eta_minutes: Annotated[int | None, Field(description="Must arrive within this many minutes", ge=1)] = None,
@@ -68,7 +68,7 @@ def search_restaurants(
     """Find restaurants in the user's city with up to 3 matching dishes each. Dishes unsafe for the user are left out and counted in hidden_dishes."""
     with user_session(ctx) as (db, user):
         return catalog.search(
-            db, user, query=query, cuisine=cuisine, veg_only=veg_only, max_price=max_price,
+            db, user, query=query, cuisine=cuisine, diet=diet, max_price=max_price,
             min_rating=min_rating, max_eta_minutes=max_eta_minutes, min_spice=min_spice, max_spice=max_spice,
             exclude_allergens=exclude_allergens, include_closed=include_closed, sort_by=sort_by, limit=limit,
         )
@@ -92,10 +92,12 @@ def add_to_cart(
     quantity: Annotated[int, Field(description="How many. With mode 'set', 0 removes the dish.", ge=0, le=50)] = 1,
     mode: Annotated[Literal["add", "set"], Field(description="'add' adds to the current quantity, 'set' makes it exactly this quantity")] = "add",
     replace_cart: Annotated[bool, Field(description="Empty the cart first if it holds another restaurant's dishes. Only after the user agrees.")] = False,
+    diet: Annotated[Diet | None, Field(description="Refuse the dish if it breaks this diet too. The saved diet always applies.")] = None,
+    exclude_allergens: Annotated[list[str] | None, Field(description="Refuse the dish if it contains these too. Saved allergies always apply.")] = None,
 ) -> CartOut:
     """Add a dish, change its quantity or remove it. Refused if the dish breaks the user's diet or allergies, or the restaurant is closed."""
     with user_session(ctx) as (db, user):
-        return cart.add(db, user.id, dish_id, quantity, mode, replace_cart)
+        return cart.add(db, user.id, dish_id, quantity, mode, replace_cart, diet, exclude_allergens)
 
 
 @mcp.tool(annotations=READ_ONLY)

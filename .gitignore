@@ -10,3 +10,4 @@ dist/
 problem_statement.txt
 full_brief.txt
 scoring.txt
+evals/results.json

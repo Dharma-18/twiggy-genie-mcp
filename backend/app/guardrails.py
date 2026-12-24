@@ -87,6 +87,14 @@ def dish_problems(dish, diet: str, allergens: list[str]) -> list[str]:
     return problems
 
 
+def request_problems(dish, user, diet: str | None = None, avoid: list[str] | None = None) -> list[str]:
+    """The saved profile plus stricter wishes for this one request. Wishes never loosen the profile."""
+    problems = dish_problems(dish, user.diet, sorted(set(user.allergens) | set(avoid or [])))
+    if diet and diet != user.diet and not diet_allows(diet, dish.veg_type, dish.jain_friendly):
+        problems.append(f"DIET_CONFLICT: not suitable for a {diet} diet")
+    return problems
+
+
 def untracked_allergens(allergens: list[str]) -> list[str]:
     return [a for a in allergens if a not in TRACKED_ALLERGENS]
 

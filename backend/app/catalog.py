@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .config import ROAD_FACTOR, TRAVEL_KMPH
 from .errors import ServiceError
-from .guardrails import dish_problems, normalize_allergens, untracked_allergens
+from .guardrails import dish_problems, normalize_allergens, request_problems, untracked_allergens
 from .models import Dish, Restaurant, User
 from .schemas import ActiveProfile, DishOut, MenuResult, RestaurantHit, RestaurantOut, SearchResult
 
@@ -86,7 +86,7 @@ def search(
     user: User,
     query: str | None = None,
     cuisine: str | None = None,
-    veg_only: bool = False,
+    diet: str | None = None,
     max_price: int | None = None,
     min_rating: float | None = None,
     max_eta_minutes: int | None = None,
@@ -117,8 +117,6 @@ def search(
         for d in r.dishes:
             if not wanted <= restaurant_words | words(d.name):
                 continue
-            if veg_only and d.veg_type != "veg":
-                continue
             if max_price is not None and d.price > max_price:
                 continue
             if min_spice is not None and d.spice_level < min_spice:
@@ -127,7 +125,7 @@ def search(
                 continue
             if max_eta_minutes is not None and eta_minutes(user, r, d.prep_minutes) > max_eta_minutes:
                 continue
-            problems = dish_problems(d, user.diet, avoid)
+            problems = request_problems(d, user, diet, avoid)
             if problems:
                 hidden.update(problems)
                 continue

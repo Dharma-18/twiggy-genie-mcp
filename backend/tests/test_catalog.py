@@ -28,7 +28,7 @@ def test_filters_match_a_direct_count_of_the_dataset(agent):
     for city in CITIES:
         good = {r["id"] for r in restaurants if r["city"] == city and r["is_open"] and r["rating"] >= 4}
         expected = {d["restaurant_id"] for d in dishes if d["restaurant_id"] in good and d["veg_type"] == "veg" and d["price"] <= 250}
-        found = agent(city=city).call("search_restaurants", veg_only=True, max_price=250, min_rating=4, limit=20)
+        found = agent(city=city).call("search_restaurants", diet="veg", max_price=250, min_rating=4, limit=20)
         assert {r["restaurant_id"] for r in found["restaurants"]} == expected
 
 

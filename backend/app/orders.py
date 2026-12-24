@@ -145,6 +145,14 @@ def find(db: Session, user_id: str, order_id: str | None, lock: bool = False) ->
     return order
 
 
+def seconds_to_next_status(order: OrderOut) -> float | None:
+    """How long until the simulator's next step. None once the order is finished."""
+    if order.status in ("DELIVERED", "CANCELLED"):
+        return None
+    elapsed = (now() - order.placed_at).total_seconds()
+    return min(max(seconds - elapsed, 0) for _, seconds in ORDER_TIMELINE if seconds > elapsed)
+
+
 def track(db: Session, user_id: str, order_id: str | None = None) -> OrderOut:
     return order_out(find(db, user_id, order_id))
 

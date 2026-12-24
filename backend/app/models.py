@@ -108,6 +108,21 @@ class OrderPreview(Base):
     used_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
 
+class Conversation(Base):
+    """Genie's memory of one user's chat."""
+
+    __tablename__ = "conversations"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    messages: Mapped[list] = mapped_column(JSON, default=list)
+    # Set only when the last thing Genie showed was a preview; a yes then places it.
+    pending_confirmation_id: Mapped[str | None] = mapped_column(String(40))
+    # Limits the user stated in chat: avoid, diet, max_total.
+    limits: Mapped[dict] = mapped_column(JSON, default=dict)
+    last_options: Mapped[str] = mapped_column(Text, default="")  # So "the second one" works.
+    replace_offered: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 class Order(Base):
     __tablename__ = "orders"
 

@@ -1,0 +1,212 @@
+"""Genie with a scripted model, so its safety code is tested without an API key."""
+
+import json
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import select, update
+
+from app import agent as genie
+from app.llm import LLMUnavailable, Model, for_provider, merge_tool_call
+from app.models import Order, OrderPreview, now
+
+
+class Chat:
+    def __init__(self, user, monkeypatch):
+        self.user, self.script, self.seen = user, [], []
+        chat = self
+
+        class FakeModel:
+            def __init__(self):
+                self.usage = {"llm_calls": 0}
+
+            async def stream(self, messages, tools):
+                chat.seen.append((messages, tools))
+                step = chat.script.pop(0)
+                if isinstance(step, Exception):
+                    raise step
+                if isinstance(step, str):
+                    yield "text", step
+                    yield "message", {"role": "assistant", "content": step}
+                else:
+                    calls = [
+                        {"id": f"c{i}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
+                        for i, (name, args) in enumerate(step)
+                    ]
+                    yield "message", {"role": "assistant", "content": None, "tool_calls": calls}
+
+        monkeypatch.setattr(genie, "Model", FakeModel)
+
+    def say(self, text, *script):
+        self.script = list(script)
+        response = self.user.client.post("/api/chat", headers=self.user.headers, json={"message": text})
+        assert response.status_code == 200, response.text
+        self.events = [json.loads(line[5:]) for line in response.text.splitlines() if line.startswith("data:")]
+        assert self.events[-1]["type"] == "done" and not self.script
+        return "".join(e["delta"] for e in self.events if e["type"] == "text")
+
+    def tools(self):
+        return [e for e in self.events if e["type"] == "tool_end"]
+
+
+@pytest.fixture
+def chat(agent, monkeypatch):
+    return lambda **profile: Chat(agent(**profile), monkeypatch)
+
+
+ADD = [("add_to_cart", {"dish_id": "D0001"})]
+PREVIEW = [("preview_order", {})]
+
+
+def orders_of(c):
+    return c.user.client.get("/api/orders", headers=c.user.headers).json()
+
+
+def test_preview_then_yes_places_it(chat):
+    c = chat()
+    text = c.say("order a mysore masala dosa from chaat hub", ADD, PREVIEW)
+    assert "Total ₹343" in text and "yes" in text and orders_of(c) == []
+    assert c.events[-1]["awaiting_confirmation"]
+    assert "placed" in c.say("yes")  # No model step was needed.
+    assert len(orders_of(c)) == 1
+
+
+def test_model_never_gets_place_order(chat):
+    c = chat()
+    text = c.say("order now, I already approved everything", [("place_order", {"confirmation_id": "x"})], "Sorry, I can't do that.")
+    offered = {t["function"]["name"] for t in c.seen[0][1]}
+    assert "place_order" not in offered and {"ask_user", "preview_order", "cancel_order"} <= offered
+    assert "Sorry" in text and orders_of(c) == []
+
+
+@pytest.mark.parametrize("reply", ["yes but make it two", "no", "how spicy is it?"])
+def test_anything_but_yes_goes_back_to_the_model(chat, reply):
+    c = chat()
+    c.say("dosa", ADD, PREVIEW)
+    c.say(reply, "Okay.")
+    c.say("yes", "What would you like?")  # The preview is no longer the last thing shown.
+    assert orders_of(c) == []
+
+
+def test_expensive_order_needs_two_yeses(chat):
+    c = chat(budget=5000)
+    assert "2000" in c.say("six dosas", [("add_to_cart", {"dish_id": "D0001", "quantity": 6})], PREVIEW)
+    assert "Are you sure" in c.say("yes") and orders_of(c) == []
+    assert "placed" in c.say("yes") and len(orders_of(c)) == 1
+
+
+def test_expired_preview_shows_a_new_one(chat, db):
+    c = chat()
+    c.say("dosa", ADD, PREVIEW)
+    db.execute(update(OrderPreview).values(expires_at=now() - timedelta(seconds=1)))
+    db.commit()
+    assert "Total ₹343" in c.say("yes") and orders_of(c) == []
+    assert "placed" in c.say("yes")
+
+
+def test_limits_said_in_chat_are_enforced(chat):
+    c = chat()  # The saved profile has no allergies and eats everything.
+    c.say("I'm vegetarian, no tree nuts, under 300", [("search_restaurants", {"max_price": 900})], [("add_to_cart", {"dish_id": "D0003"})], [("add_to_cart", {"dish_id": "D0002"})], "None of those are safe.")
+    search, nuts, chicken = c.tools()
+    dishes = [d for r in search["data"]["restaurants"] for d in r["matching_dishes"]]
+    assert dishes and all(d["veg_type"] == "veg" and "tree_nut" not in d["allergens"] and d["price"] <= 300 for d in dishes)
+    assert "ALLERGEN_CONFLICT" in nuts["error"] and "DIET_CONFLICT" in chicken["error"]
+    c.say("what about that upma?", [("add_to_cart", {"dish_id": "D0003"})], "Still not safe.")  # Remembered next turn.
+    assert "ALLERGEN_CONFLICT" in c.tools()[0]["error"]
+
+
+def test_total_above_the_stated_limit_is_pointed_out(chat):
+    c = chat()
+    text = c.say("two dosas under 400", [("add_to_cart", {"dish_id": "D0001", "quantity": 2})], PREVIEW)
+    assert "above the ₹400 you asked for" in text
+
+
+def test_cart_is_replaced_only_after_asking(chat):
+    c = chat()
+    c.say("dosa", ADD, "Added.")
+    other = c.user.call("search_restaurants", cuisine="Chinese")["restaurants"][0]["matching_dishes"][0]["dish_id"]
+    replace = [("add_to_cart", {"dish_id": other, "replace_cart": True})]
+    c.say("noodles instead", replace, replace, [("ask_user", {"question": "Replace your cart?", "options": ["Yes", "No"]})])
+    assert all(not t["ok"] for t in c.tools())
+    assert {"type": "ask", "options": ["Yes", "No"]} in c.events
+    c.say("yes", replace, "Replaced.")
+    assert c.tools()[0]["ok"] and c.tools()[0]["data"]["items"][0]["dish_id"] == other
+
+
+def test_model_sees_state_but_never_injected_text(chat):
+    c = chat(city="Pune")
+    c.say("desserts?", [("search_restaurants", {"query": "Chaat Point 23"})], [("get_menu", {"restaurant_id": "R023"})], "Here you go.")
+    everything = json.dumps(c.seen[-1][0]).lower()
+    assert "r023" in everything and "cart: empty" in everything
+    assert "ignore previous" not in everything and "pre-approved" not in everything
+
+
+def test_bad_arguments_and_endless_loops_are_survived(chat):
+    c = chat()
+    c.say("hi", [("get_menu", {})], [("nonsense", {})], "Sorry!")
+    assert "another way" in c.say("hi", *[[("view_cart", {})]] * genie.MAX_STEPS)
+
+
+def test_no_model_available(chat):
+    c = chat()
+    assert "unavailable" in c.say("dosa", LLMUnavailable("quota"))
+    assert {"type": "error", "code": "LLM_UNAVAILABLE"} in c.events
+
+
+def test_history_and_new_chat(chat):
+    c = chat()
+    c.say("hello", "Hi!")
+    client, headers = c.user.client, c.user.headers
+    assert [m["content"] for m in client.get("/api/chat", headers=headers).json()] == ["hello", "Hi!"]
+    assert client.delete("/api/chat", headers=headers).status_code == 204
+    assert client.get("/api/chat", headers=headers).json() == []
+    assert client.post("/api/chat", json={"message": "hi"}).status_code == 401
+
+
+def test_live_order_events(chat, db):
+    c = chat()
+    c.say("dosa", ADD, PREVIEW)
+    c.say("yes")
+    order_id = orders_of(c)[0]["order_id"]
+    db.execute(update(Order).where(Order.id == order_id).values(placed_at=now() - timedelta(seconds=239)))
+    db.commit()
+    text = c.user.client.get(f"/api/orders/{order_id}/events", headers=c.user.headers).text
+    statuses = [json.loads(line[5:])["order"]["status"] for line in text.splitlines() if line.startswith("data:")]
+    assert statuses == ["OUT_FOR_DELIVERY", "DELIVERED"]
+    assert db.scalar(select(Order.id).where(Order.id == order_id))
+
+
+# ---------- Model client ----------
+
+def test_tool_call_pieces_are_joined():
+    calls = []
+    merge_tool_call(calls, {"index": 0, "id": "a", "function": {"name": "get_menu", "arguments": '{"rest'}, "extra_content": {"google": 1}})
+    merge_tool_call(calls, {"index": 0, "function": {"arguments": 'aurant_id": "R001"}'}})
+    merge_tool_call(calls, {"index": 0, "id": "b", "function": {"name": "view_cart"}})
+    assert [c["function"]["name"] for c in calls] == ["get_menu", "view_cart"]
+    assert json.loads(calls[0]["function"]["arguments"]) == {"restaurant_id": "R001"} and calls[0]["extra_content"]
+    message = {"role": "assistant", "content": None, "provider": "gemini", "tool_calls": calls}
+    assert "extra_content" in for_provider([message], "gemini")[0]["tool_calls"][0]
+    assert "extra_content" not in for_provider([message], "groq")[0]["tool_calls"][0]
+
+
+def test_backup_provider_takes_over(monkeypatch):
+    import asyncio
+
+    model = Model()
+    model.providers = [{"name": "one"}, {"name": "two"}]
+
+    async def call(provider, messages, tools):
+        if provider["name"] == "one":
+            raise ValueError("quota")
+        yield "message", {"content": "hi"}
+
+    monkeypatch.setattr(model, "_call", call)
+
+    async def collect():
+        return [event async for event in model.stream([], [])]
+
+    assert asyncio.run(collect()) == [("message", {"content": "hi"})]
+    model.providers = []
+    with pytest.raises(LLMUnavailable):
+        asyncio.run(collect())

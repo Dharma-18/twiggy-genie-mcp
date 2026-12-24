@@ -1,0 +1,52 @@
+"""What Genie reads from the user's words with plain code, not a model.
+
+These decide money and safety, so they have to be predictable and testable.
+"""
+
+import re
+
+from .guardrails import ALLERGEN_ALIASES, normalize_allergens
+
+# ---------- Did they say yes? ----------
+
+YES_WORDS = {
+    "yes", "yeah", "yep", "yup", "ok", "okay", "sure", "confirm", "confirmed", "place",
+    "haan", "han", "haa", "ha", "हाँ", "हां",  # Hindi
+}
+POLITE_WORDS = {"please", "pls", "it", "the", "order", "now", "go", "ahead", "do", "that", "thanks", "thank", "you", "ji", "kar", "karo", "kardo", "hai", "theek", "thik", "this", "my"}
+
+
+def is_clear_yes(message: str) -> bool:
+    """True only if the whole message agrees. 'Yes but make it two' is not a yes."""
+    found = re.findall(r"[^\W\d_]+[\u0900-\u097F]*", message.lower())
+    has_other_marks = bool(re.search(r"[\d?]", message))
+    return bool(found) and not has_other_marks and any(w in YES_WORDS for w in found) and all(w in YES_WORDS | POLITE_WORDS for w in found)
+
+
+# ---------- Which limits did they state? ----------
+
+# "no paneer" is about taste, so it must not hide every dairy dish.
+STATED_ALLERGENS = "|".join(
+    sorted((w.replace("_", "[ -]?") for w in ALLERGEN_ALIASES if w not in ("paneer", "cheese")), key=len, reverse=True)
+)
+AVOID = re.compile(rf"\b(?:no|without|avoid|allergic to|allergy to|skip)\s+(?:any\s+)?((?:(?:{STATED_ALLERGENS})s?(?:\s*,\s*|\s+(?:and|or|&)\s+|\s*/\s*)?(?:no\s+)?)+)")
+FREE = re.compile(rf"\b({STATED_ALLERGENS})s?[ -](?:free|allergy)\b")
+WORD = re.compile(rf"\b({STATED_ALLERGENS})s?\b")
+DIET = re.compile(r"\b(?:i am|i'm|im|i’m|we are|we're)\s+(?:a\s+)?(?:pure\s+|strictly\s+|strict\s+)?(vegetarian|veg|jain|eggetarian)\b")
+MAX_TOTAL = re.compile(r"\b(?:under|below|less than|within|max|maximum|up ?to|budget(?: is| of)?)\s*(?:₹|rs\.?|inr)?\s*(\d{2,5})\b(?!\s*(?:min|km|%))")
+
+
+def stated_limits(message: str, previous: dict) -> dict:
+    """Add this message's limits to earlier ones. Allergens only ever accumulate."""
+    text = message.lower().replace(",000", "000")
+    avoid = set(previous.get("avoid", []))
+    if "not allergic" not in text:
+        phrases = " ".join(AVOID.findall(text) + FREE.findall(text))
+        avoid |= set(normalize_allergens(WORD.findall(phrases)))
+    diet = DIET.search(text)
+    max_total = MAX_TOTAL.search(text)
+    return {
+        "avoid": sorted(avoid),
+        "diet": {"vegetarian": "veg"}.get(diet[1], diet[1]) if diet else previous.get("diet"),
+        "max_total": int(max_total[1]) if max_total else previous.get("max_total"),
+    }

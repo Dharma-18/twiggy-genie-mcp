@@ -1,4 +1,4 @@
-"""One process serves the REST API and the MCP server."""
+"""One process serves the REST API, the MCP server and Genie."""
 
 from contextlib import asynccontextmanager
 
@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from .api import router
+from .chat import router as chat_router
 from .errors import ServiceError
 from .mcp_server import RequireBearer, mcp, mcp_app
 from .seed import init_db
@@ -20,6 +21,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Twiggy Commerce API", version="1.0.0", lifespan=lifespan)
 app.include_router(router)
+app.include_router(chat_router)
 app.router.routes.extend(mcp_app.routes)  # Adds /mcp
 app.add_middleware(RequireBearer)
 

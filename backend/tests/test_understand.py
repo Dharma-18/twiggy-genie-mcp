@@ -1,0 +1,38 @@
+import pytest
+
+from app.understand import is_clear_yes, stated_limits
+
+
+@pytest.mark.parametrize("text", ["yes", "Yes!", "yes please", "ok place the order", "Confirm", "haan ji", "haan kar do", "हाँ", "go ahead, yes"])
+def test_yes(text):
+    assert is_clear_yes(text)
+
+
+@pytest.mark.parametrize("text", [
+    "", "no", "yes but make it two", "yes?", "yes 2", "not sure", "don't place it", "yes, no onions",
+    "the order", "please do that", "maybe", "yes and add a dessert", "👍", "nahi",
+])
+def test_not_a_clear_yes(text):
+    assert not is_clear_yes(text)
+
+
+@pytest.mark.parametrize("text, avoid, diet, max_total", [
+    ("order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian", ["peanut"], "veg", 300),
+    ("order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian", ["peanut"], "veg", 300),
+    ("chinese food, I am allergic to soy", ["soy"], None, None),
+    ("jain food, gluten free", ["gluten"], None, None),
+    ("a vegetarian dinner without dairy under 350", ["dairy"], None, 350),
+    ("allergic to eggs, milk and tree nuts", ["dairy", "egg", "tree_nut"], None, None),
+    ("deliver within 30 minutes, budget is Rs. 1,000", [], None, 1000),
+    ("no paneer please", [], None, None),
+    ("egg fried rice please", [], None, None),
+    ("I'm not allergic to peanuts", [], None, None),
+])
+def test_stated_limits(text, avoid, diet, max_total):
+    assert stated_limits(text, {}) == {"avoid": avoid, "diet": diet, "max_total": max_total}
+
+
+def test_limits_carry_over():
+    first = stated_limits("no peanuts, under 300", {})
+    later = stated_limits("something without dairy, up to 500", first)
+    assert later == {"avoid": ["dairy", "peanut"], "diet": None, "max_total": 500}

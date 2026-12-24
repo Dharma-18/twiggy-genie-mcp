@@ -44,6 +44,22 @@ ORDER_TIMELINE = [
 ]
 CANCELLABLE = {"PLACED", "ACCEPTED"}
 
+# Genie's language models, tried in order. Both speak the OpenAI chat format.
+LLM_PROVIDERS = [
+    {
+        "name": "gemini",
+        "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        "key": os.getenv("GEMINI_API_KEY", ""),
+        "model": os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite",
+    },
+    {
+        "name": "groq",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "key": os.getenv("GROQ_API_KEY", ""),
+        "model": os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b",
+    },
+]
+
 # City centre, used as the user's location until they set a more exact one.
 CITIES = {
     "Bengaluru": (12.9716, 77.5946),

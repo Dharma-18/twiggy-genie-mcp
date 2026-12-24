@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, joinedload
 from .catalog import eta_minutes
 from .config import MAX_QUANTITY
 from .errors import ServiceError
-from .guardrails import dish_problems
+from .guardrails import dish_problems, normalize_allergens, request_problems
 from .models import CartItem, Dish, Restaurant, User
 from .schemas import CartOut, LineItem
 
@@ -75,7 +75,10 @@ def raise_first(problems: list[str]) -> None:
         raise ServiceError(code, "; ".join(p.split(": ", 1)[1] for p in problems) + ".", 409)
 
 
-def add(db: Session, user_id: str, dish_id: str, quantity: int = 1, mode: str = "add", replace_cart: bool = False) -> CartOut:
+def add(
+    db: Session, user_id: str, dish_id: str, quantity: int = 1, mode: str = "add", replace_cart: bool = False,
+    diet: str | None = None, exclude_allergens: list[str] | None = None,
+) -> CartOut:
     """mode 'add' increases the quantity, 'set' makes it exact, and 'set' to 0 removes the dish."""
     user = lock_user(db, user_id)
     dish = db.get(Dish, dish_id.strip().upper())
@@ -93,7 +96,8 @@ def add(db: Session, user_id: str, dish_id: str, quantity: int = 1, mode: str = 
         db.commit()
         return view(db, user)
 
-    raise_first(restaurant_problems(user, dish.restaurant) + dish_problems(dish, user.diet, user.allergens))
+    avoid = normalize_allergens(exclude_allergens or [])
+    raise_first(restaurant_problems(user, dish.restaurant) + request_problems(dish, user, diet, avoid))
 
     if items and items[0].dish.restaurant_id != dish.restaurant_id:
         if not replace_cart:
