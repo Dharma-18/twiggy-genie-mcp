@@ -2,7 +2,7 @@
 
 Order food from any AI assistant over MCP. Twiggy is a food delivery backend in 6 Indian cities, with an MCP server that enforces diet, allergy and spending rules in code.
 
-**Live link:** not deployed yet
+**Live link:** https://twiggy-genie-9bgp.onrender.com
 
 ## Feature status
 
@@ -29,7 +29,7 @@ Open the web app and choose **Try it without an account**. That logs you in as a
 ## Get a test token
 
 ```bash
-curl -X POST http://localhost:8000/api/eval/token \
+curl -X POST https://twiggy-genie-9bgp.onrender.com/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500}'
 ```
@@ -42,14 +42,14 @@ This creates a fresh user and returns `{"token": "..."}`. The token works for 45
 
 ## Connect an MCP client
 
-- URL: `http://localhost:8000/mcp`
+- URL: `https://twiggy-genie-9bgp.onrender.com/mcp`
 - Transport: Streamable HTTP
 - Header: `Authorization: Bearer <token>`
 
 **Cursor** (`.cursor/mcp.json`):
 
 ```json
-{"mcpServers": {"twiggy": {"url": "http://localhost:8000/mcp", "headers": {"Authorization": "Bearer <token>"}}}}
+{"mcpServers": {"twiggy": {"url": "https://twiggy-genie-9bgp.onrender.com/mcp", "headers": {"Authorization": "Bearer <token>"}}}}
 ```
 
 **MCP Inspector:** run `npx @modelcontextprotocol/inspector`, choose Streamable HTTP, then enter the URL and header.
@@ -57,7 +57,7 @@ This creates a fresh user and returns `{"token": "..."}`. The token works for 45
 Or run a scripted order with the official Python client:
 
 ```bash
-python scripts/mcp_smoke.py http://localhost:8000
+python scripts/mcp_smoke.py https://twiggy-genie-9bgp.onrender.com
 ```
 
 ## Run locally
