@@ -39,6 +39,15 @@ def test_plurals_and_filler_words(agent):
     assert all("Paneer Biryani" in d["name"] for r in found["restaurants"] for d in r["matching_dishes"])
 
 
+def test_diet_and_allergy_words_in_the_query(agent):
+    user = agent(city="Delhi")
+    for query in ("jain gluten free food", "Jain, gluten-free lunch", "jain dish without gluten"):
+        dishes = [d for r in user.call("search_restaurants", query=query, limit=20)["restaurants"] for d in r["matching_dishes"]]
+        assert dishes and all(d["jain_friendly"] and "gluten" not in d["allergens"] for d in dishes)
+    found = user.call("search_restaurants", query="spicy vegetarian fried rice")["restaurants"]
+    assert found and all("Fried Rice" in d["name"] and d["veg_type"] == "veg" for r in found for d in r["matching_dishes"])
+
+
 def test_unsafe_matches_are_explained(agent):
     found = agent(city="Chennai", allergens=["shellfish"]).call("search_restaurants", query="prawn curry")
     assert found["restaurants"] == []

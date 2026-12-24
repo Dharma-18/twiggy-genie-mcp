@@ -10,7 +10,7 @@ import httpx2
 from .config import LLM_PROVIDERS
 
 log = logging.getLogger("genie.llm")
-TIMEOUT = httpx2.Timeout(25, connect=10)  # 25 s without a new byte means the provider is stuck.
+TIMEOUT = httpx2.Timeout(12, connect=5)  # 12 s without a new byte means the provider is stuck.
 
 REST_SECONDS = 30
 resting: dict[str, float] = {}  # Model -> when to try it again after a limit or an outage.

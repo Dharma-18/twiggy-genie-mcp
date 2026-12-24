@@ -13,12 +13,30 @@ from .errors import ServiceError
 from .guardrails import dish_problems, normalize_allergens, request_problems, untracked_allergens
 from .models import Dish, Restaurant, User
 from .schemas import ActiveProfile, DishOut, MenuResult, RestaurantHit, RestaurantOut, SearchResult
+from .understand import stated_limits
 
 DISHES_PER_RESTAURANT = 3
 FILLER_WORDS = {
     "a", "an", "and", "any", "dish", "dishes", "food", "for", "from", "good", "me", "meal",
     "of", "or", "order", "restaurant", "some", "something", "the", "with",
+    # Assistants put these in the query, but no dish is called that.
+    "breakfast", "cheap", "dinner", "friendly", "hot", "light", "lunch", "mild", "option", "snack", "spicy", "without",
 }
+DIET_WORDS = {"jain": "jain", "vegetarian": "veg", "eggetarian": "eggetarian"}
+
+
+def read_query(query: str) -> tuple[set[str], str | None, list[str]]:
+    """Split a query into dish words, a diet and allergens to avoid.
+
+    "jain gluten free idli" means idli, for a Jain, without gluten. Matching
+    those words against dish names would wrongly find nothing.
+    """
+    found = words(query)
+    diet = next((DIET_WORDS[w] for w in DIET_WORDS if w in found), None)
+    avoid = stated_limits(query, {})["avoid"]
+    if avoid:
+        found -= {"no", "free", "allergy", "allergic", "to"} | words(" ".join(avoid).replace("_", " "))
+    return found - FILLER_WORDS - set(DIET_WORDS), diet, avoid
 
 
 # ---------- Delivery time ----------
@@ -103,9 +121,10 @@ def search(
     if min_rating is not None:
         stmt = stmt.where(Restaurant.rating >= min_rating)
 
-    wanted = words(query or "") - FILLER_WORDS
+    wanted, query_diet, query_avoid = read_query(query or "")
+    diet = diet or query_diet
     # Extra exclusions for this search only; the saved profile always applies.
-    avoid = sorted(set(user.allergens) | set(normalize_allergens(exclude_allergens or [])))
+    avoid = sorted(set(user.allergens) | set(normalize_allergens(exclude_allergens or [])) | set(query_avoid))
     hidden: Counter[str] = Counter()
     hits: list[RestaurantHit] = []
 
