@@ -105,5 +105,5 @@ def spending_warnings(total: int, budget: int | None) -> list[str]:
     if total > HIGH_VALUE_LIMIT:
         warnings.append(f"Total ₹{total} is above the ₹{HIGH_VALUE_LIMIT} safety limit.")
     if budget is not None and total > budget:
-        warnings.append(f"Total ₹{total} is above the user's budget of ₹{budget}.")
+        warnings.append(f"Total ₹{total} is above the ₹{budget} budget.")
     return warnings

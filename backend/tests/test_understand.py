@@ -1,6 +1,6 @@
 import pytest
 
-from app.understand import is_clear_yes, stated_limits
+from app.understand import is_clear_yes, reply_language, stated_limits
 
 
 @pytest.mark.parametrize("text", ["yes", "Yes!", "yes please", "ok place the order", "Confirm", "haan ji", "haan kar do", "हाँ", "go ahead, yes"])
@@ -36,3 +36,13 @@ def test_limits_carry_over():
     first = stated_limits("no peanuts, under 300", {})
     later = stated_limits("something without dairy, up to 500", first)
     assert later == {"avoid": ["dairy", "peanut"], "diet": None, "max_total": 500}
+
+
+@pytest.mark.parametrize("text, language", [
+    ("order 10 paneer biryanis for the office", "English"),
+    ("do you have dal?", "English"),
+    ("kuch spicy, ₹300 ke andar", "Hinglish (Hindi in Latin letters)"),
+    ("मुझे खाना चाहिए", "Hindi"),
+])
+def test_reply_language(text, language):
+    assert reply_language(text) == language

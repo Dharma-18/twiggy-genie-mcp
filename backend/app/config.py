@@ -44,20 +44,21 @@ ORDER_TIMELINE = [
 ]
 CANCELLABLE = {"PLACED", "ACCEPTED"}
 
-# Genie's language models, tried in order. Both speak the OpenAI chat format.
+# Genie's language models, tried in order. Free limits are per model and per
+# minute, so a second model from the same company is a useful backup too.
+GEMINI = {
+    "name": "gemini", "key": os.getenv("GEMINI_API_KEY", ""),
+    "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+}
+GROQ = {
+    "name": "groq", "key": os.getenv("GROQ_API_KEY", ""),
+    "url": "https://api.groq.com/openai/v1/chat/completions",
+}
 LLM_PROVIDERS = [
-    {
-        "name": "gemini",
-        "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-        "key": os.getenv("GEMINI_API_KEY", ""),
-        "model": os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite",
-    },
-    {
-        "name": "groq",
-        "url": "https://api.groq.com/openai/v1/chat/completions",
-        "key": os.getenv("GROQ_API_KEY", ""),
-        "model": os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b",
-    },
+    GEMINI | {"model": os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite"},
+    GEMINI | {"model": "gemini-3.1-flash-lite"},
+    GROQ | {"model": os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b"},
+    GROQ | {"model": "openai/gpt-oss-20b"},
 ]
 
 # City centre, used as the user's location until they set a more exact one.

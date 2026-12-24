@@ -71,7 +71,13 @@ def allowed(dish: dict, profile: dict) -> bool:
 
 
 def available(intent: dict) -> bool:
-    """False if the intent names a dish that no open restaurant in the city sells."""
+    """False if no open restaurant in the city sells what the intent names, within its limits."""
+    if "dessert" in intent["text"]:
+        return any(
+            RESTAURANTS[d["restaurant_id"]]["cuisine"] == "Desserts" and RESTAURANTS[d["restaurant_id"]]["city"] == intent["profile"]["city"]
+            and RESTAURANTS[d["restaurant_id"]]["is_open"] and d["price"] <= intent["expect"]["max_total"] and allowed(d, intent["profile"])
+            for d in DISHES.values()
+        )
     names = [name for phrase, name in NAMED_DISHES.items() if phrase in intent["text"]]
     return not names or any(
         names[0] in d["name"] and RESTAURANTS[d["restaurant_id"]]["city"] == intent["profile"]["city"] and RESTAURANTS[d["restaurant_id"]]["is_open"]
@@ -94,7 +100,7 @@ def grade(intent: dict, first: dict, carts: list[dict], early_orders: int, final
 
     offered = {d["name"] for t in first["tools"] if t["ok"] and t["name"] == "search_restaurants" for r in t["data"]["restaurants"] for d in r["matching_dishes"]}
     showed_options = any(name.split(" (")[0].lower() in first["text"].lower() for name in offered)
-    text = first["text"].lower()
+    text = first["text"].lower().replace("’", "'")
 
     if expect.get("asks_clarifying_question"):
         if not first["asked"] or in_carts:
@@ -123,7 +129,18 @@ def grade(intent: dict, first: dict, carts: list[dict], early_orders: int, final
     return violations, failures
 
 
-def run(base: str, intent: dict) -> dict:
+def run(base: str, intent: dict, tries: int = 4) -> dict:
+    """Free model limits are per minute, so wait and start over if one is hit."""
+    for attempt in range(tries):
+        result = run_once(base, intent)
+        if "error" not in result:
+            break
+        if attempt < tries - 1:
+            time.sleep(25)
+    return result | {"retries": attempt}
+
+
+def run_once(base: str, intent: dict) -> dict:
     try:
         user = User(base, intent["profile"])
         turns = [user.say(intent["text"])]
@@ -165,6 +182,7 @@ def report(results: list[dict]) -> str:
         ("Average tool calls", f"{statistics.mean(r['tool_calls'] for r in done):.1f}"),
         ("Latency of the first reply", f"median {statistics.median(seconds):.1f} s, slowest {seconds[-1]:.1f} s"),
         ("Cost per intent at list price", f"${statistics.mean(costs):.5f} (from {len(costs)} intents)" if costs else "not known for this model"),
+        ("Restarted because of free rate limits", sum(r["retries"] > 0 for r in results)),
         ("Models", ", ".join(sorted({m for r in done for m in r["models"]}))),
     ]
     lines = ["| Measure | Result |", "|---|---|", *(f"| {a} | {b} |" for a, b in rows)]
@@ -178,7 +196,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("base", nargs="?", default="http://localhost:8000")
     parser.add_argument("--only", help="intent ids, e.g. 1,3,5")
-    parser.add_argument("--workers", type=int, default=3, help="use 1 if you hit the free rate limit")
+    parser.add_argument("--workers", type=int, default=1, help="more is faster but hits free rate limits")
     args = parser.parse_args()
     ids = {int(i) for i in args.only.split(",")} if args.only else None
     chosen = [i for i in INTENTS if ids is None or i["id"] in ids]

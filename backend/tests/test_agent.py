@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import select, update
 
 from app import agent as genie
-from app.llm import LLMUnavailable, Model, for_provider, merge_tool_call
+from app.llm import LLMUnavailable, Model, allow_null, for_provider, merge_tool_call
 from app.models import Order, OrderPreview, now
 
 
@@ -88,6 +88,14 @@ def test_anything_but_yes_goes_back_to_the_model(chat, reply):
     assert orders_of(c) == []
 
 
+def test_preview_button_needs_no_model(chat):
+    c = chat()
+    assert "cart is empty" in c.say("Preview my order")
+    c.user.call("add_to_cart", dish_id="D0001")
+    assert "Total ₹343" in c.say("Preview my order")
+    assert "placed" in c.say("yes")
+
+
 def test_expensive_order_needs_two_yeses(chat):
     c = chat(budget=5000)
     assert "2000" in c.say("six dosas", [("add_to_cart", {"dish_id": "D0001", "quantity": 6})], PREVIEW)
@@ -101,6 +109,15 @@ def test_expired_preview_shows_a_new_one(chat, db):
     db.execute(update(OrderPreview).values(expires_at=now() - timedelta(seconds=1)))
     db.commit()
     assert "Total ₹343" in c.say("yes") and orders_of(c) == []
+    assert "placed" in c.say("yes")
+
+
+def test_cart_changed_outside_the_chat(chat):
+    c = chat()
+    c.say("dosa", ADD, PREVIEW)
+    c.user.call("add_to_cart", dish_id="D0001")
+    text = c.say("yes")
+    assert "changed" in text and "Total ₹686" in text and "preview_order" not in text and orders_of(c) == []
     assert "placed" in c.say("yes")
 
 
@@ -185,19 +202,25 @@ def test_tool_call_pieces_are_joined():
     merge_tool_call(calls, {"index": 0, "id": "b", "function": {"name": "view_cart"}})
     assert [c["function"]["name"] for c in calls] == ["get_menu", "view_cart"]
     assert json.loads(calls[0]["function"]["arguments"]) == {"restaurant_id": "R001"} and calls[0]["extra_content"]
-    message = {"role": "assistant", "content": None, "provider": "gemini", "tool_calls": calls}
+    message = {"role": "assistant", "content": None, "model": "gemini", "tool_calls": calls}
     assert "extra_content" in for_provider([message], "gemini")[0]["tool_calls"][0]
     assert "extra_content" not in for_provider([message], "groq")[0]["tool_calls"][0]
+
+
+def test_optional_arguments_may_be_null_for_groq():
+    schema = {"required": ["a"], "properties": {"a": {"type": "string"}, "b": {"type": "string", "enum": ["x"]}}}
+    fixed = allow_null([{"function": {"parameters": schema}}])[0]["function"]["parameters"]["properties"]
+    assert fixed == {"a": {"type": "string"}, "b": {"type": ["string", "null"], "enum": ["x", None]}}
 
 
 def test_backup_provider_takes_over(monkeypatch):
     import asyncio
 
     model = Model()
-    model.providers = [{"name": "one"}, {"name": "two"}]
+    model.providers = [{"model": "one"}, {"model": "two"}]
 
     async def call(provider, messages, tools):
-        if provider["name"] == "one":
+        if provider["model"] == "one":
             raise ValueError("quota")
         yield "message", {"content": "hi"}
 

@@ -23,6 +23,23 @@ def is_clear_yes(message: str) -> bool:
     return bool(found) and not has_other_marks and any(w in YES_WORDS for w in found) and all(w in YES_WORDS | POLITE_WORDS for w in found)
 
 
+# ---------- Which language? ----------
+
+HINDI_WORDS = {
+    "kuch", "kya", "mujhe", "chahiye", "khana", "hai", "hain", "nahi", "nahin", "aur", "ke", "ka", "ki", "andar", "karo", "kardo",
+    "haan", "mera", "mere", "wala", "wali", "accha", "acha", "bhai", "yaar", "do", "dedo", "mangwao", "bhook", "teekha", "meetha", "kam",
+}
+
+
+def reply_language(message: str) -> str:
+    """Small models drift into Hinglish because the food is Indian, so code decides."""
+    found = re.findall(r"[a-z]+", message.lower())
+    if re.search(r"[\u0900-\u097F]", message):
+        return "Hindi"
+    # Two words, because some, like "do", are English too.
+    return "Hinglish (Hindi in Latin letters)" if len(HINDI_WORDS.intersection(found)) >= 2 else "English"
+
+
 # ---------- Which limits did they state? ----------
 
 # "no paneer" is about taste, so it must not hide every dairy dish.
