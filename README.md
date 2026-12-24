@@ -112,7 +112,33 @@ python evals/run.py http://localhost:8000
 
 Runs all 40 sample intents through Genie's real chat endpoint, says yes to previews, and grades the outcome against the raw dataset files. It needs a server with a model key in `.env`.
 
-No results yet.
+Results of the last full run, 24 Dec 2026, on a local server with free model keys:
+
+| Measure | Result |
+|---|---|
+| Intents run | 40 of 40 |
+| Task success | 40/40 |
+| Constraint violations | 0 |
+| Average tool calls | 2.0 |
+| Latency of the first reply | median 6.9 s, slowest 19.4 s |
+| Cost per intent at list price | $0.00145, from the 34 intents answered by a single Gemini model |
+| Models | gemini-3.5-flash-lite, with gemini-3.1-flash-lite and gpt-oss-120b as backups |
+
+How to read this:
+
+- It is one run, and models vary. Expect an occasional miss.
+- Genie was improved using these same 40 intents, so new requests may do worse.
+- No intent can exercise the ₹2,000 rule here, because Pune has no paneer biryani (#5). Automated tests cover that rule.
+
+### What failed on the way
+
+| Run | Success | What we changed |
+|---|---|---|
+| 1 | 22 of 26, and 14 hit free limits | Asked for 10 paneer biryanis where none are sold, Genie added 10 Kadai Paneer unasked. A search that finds nothing now tells the model to say so and only offer alternatives. Also fixed: Hinglish replies to English messages, and a needless question |
+| 2 | 38 of 40 | "jain food, gluten free" found nothing in Delhi, because search compared those words with dish names. Search now reads them as a diet and an allergen |
+| 3 | 40 of 40 | |
+
+The grader was wrong three times and was corrected too: it missed a curly apostrophe, and it expected desserts and Chinese food in cities that have none.
 
 Some intents name a dish nobody in that city sells, such as chicken biryani in Delhi. Those count as a success only if Genie says so and does not add something else unasked.
 
