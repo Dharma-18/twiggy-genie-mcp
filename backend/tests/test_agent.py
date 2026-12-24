@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import select, update
 
 from app import agent as genie
+from app import llm
 from app.llm import LLMUnavailable, Model, allow_null, for_provider, merge_tool_call
 from app.models import Order, OrderPreview, now
 
@@ -202,7 +203,7 @@ def test_tool_call_pieces_are_joined():
     merge_tool_call(calls, {"index": 0, "id": "b", "function": {"name": "view_cart"}})
     assert [c["function"]["name"] for c in calls] == ["get_menu", "view_cart"]
     assert json.loads(calls[0]["function"]["arguments"]) == {"restaurant_id": "R001"} and calls[0]["extra_content"]
-    message = {"role": "assistant", "content": None, "model": "gemini", "tool_calls": calls}
+    message = {"role": "assistant", "content": None, "provider": "gemini", "tool_calls": calls}
     assert "extra_content" in for_provider([message], "gemini")[0]["tool_calls"][0]
     assert "extra_content" not in for_provider([message], "groq")[0]["tool_calls"][0]
 
@@ -230,6 +231,8 @@ def test_backup_provider_takes_over(monkeypatch):
         return [event async for event in model.stream([], [])]
 
     assert asyncio.run(collect()) == [("message", {"content": "hi"})]
+    monkeypatch.setattr(llm, "LLM_PROVIDERS", [{"model": "one", "key": "k"}, {"model": "two", "key": "k"}, {"model": "three", "key": ""}])
+    assert [p["model"] for p in Model().providers] == ["two", "one"]  # The failed one is resting.
     model.providers = []
     with pytest.raises(LLMUnavailable):
         asyncio.run(collect())

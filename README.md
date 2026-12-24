@@ -8,15 +8,23 @@ Order food from any AI assistant over MCP. Twiggy is a food delivery backend in 
 
 | Item | Status |
 |---|---|
-| M1 Auth and profile | API done, web pages to do |
+| M1 Auth and profile | Done |
 | M2 Commerce API | Done |
 | M3 MCP server, 8 tools | Done |
-| M4 Genie agent | Code done and tested with a scripted model. Not yet run on a real one; chat page to do |
+| M4 Genie agent | Done |
 | M5 Guardrails in code | Done |
-| M6 Evals | Script done, no results yet |
-| G1 Streaming with tool trace | API done, page to do |
-| G2 Memory of past orders | In the agent, not yet run on a real model |
-| G3 Live order tracking | API done, page to do |
+| M6 Evals | Done, see [Evals](#evals) |
+| G1 Streaming with a tool trace | Done |
+| G2 Memory of past orders | Done: "my usual" and a Reorder button |
+| G3 Live order tracking in the chat | Done, over server-sent events |
+| Bonus: Hinglish | Done |
+| Bonus: voice in and out | Built, not tested with a real microphone. Needs Chrome or Edge |
+| Bonus: suggestions by time of day | Done |
+| Bonus: group orders | Not built |
+
+## Try it
+
+Open the web app and choose **Try it without an account**. That logs you in as a vegetarian in Bengaluru with a peanut allergy. Or sign up with any email; none are sent.
 
 ## Get a test token
 
@@ -65,9 +73,25 @@ cd backend
 uvicorn app.main:app --reload
 ```
 
+In a second terminal, start the web app (Node 22) and open the address it prints:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
 The first start creates the tables and loads the dataset. API docs are at `/docs`.
 
 With Docker: `docker build -t twiggy . && docker run -p 8000:8000 twiggy`
+
+## Deploy to Render
+
+1. Create a Postgres database on [Neon](https://neon.com) and copy its connection string.
+2. In Render, choose **New > Blueprint** and pick this repo. It reads `render.yaml`.
+3. Fill in `DATABASE_URL`, `GEMINI_API_KEY` and `GROQ_API_KEY`.
+
+Free Render apps sleep after 15 idle minutes. An uptime monitor on `/healthz` keeps the app awake without waking the database.
 
 ## Tests
 
@@ -103,4 +127,5 @@ Some intents name a dish nobody in that city sells, such as chicken biryani in D
 
 | Date | Tool | Used for |
 |---|---|---|
-| 24 Dec 2026 | Claude Code (Claude Opus 5.6) | Dataset analysis, stack choice, and writing the backend, MCP server, Genie agent, evals, tests and docs |
+| 24 Dec 2026 | Claude Code (Claude Opus 5.6) | Dataset analysis, stack choice, and writing the backend, MCP server, Genie agent, web app, evals, tests and docs |
+| 24 Dec 2026 | Google Stitch | Screen designs the web app is based on |

@@ -3,10 +3,10 @@
 ```mermaid
 flowchart LR
     A[Claude, Cursor, MCP Inspector] -->|Bearer token| M["/mcp: 8 tools"]
-    W[Genie web app, planned] --> R["/api: REST"]
+    W[Genie web app, React] --> R["/api: REST"]
     R -->|/api/chat| G[Genie agent]
     G -->|MCP client| M
-    G --> L[Gemini, backup Groq]
+    G --> L[2 Gemini models, then 2 on Groq]
     M --> S[Services: catalog, cart, orders]
     R --> S
     S --> K[guardrails.py]
@@ -73,6 +73,10 @@ Genie is a plain loop: send the chat to the model, run the tools it asks for, re
 The first two are the model's judgement, guided by the prompt. The last is enforced.
 
 **Limits said in chat**, such as "no peanuts" or "under 300", are read by code and added to every search and cart call, even if the model forgets them. The reader knows common English phrasings only; the saved profile is the reliable place for an allergy.
+
+**Language** is also chosen by code. The model kept answering English messages in Hinglish, so a small word check now tells it which to use.
+
+**Model limits.** Free limits are per model and per minute, so `llm.py` tries four models in order. A switch can happen in the middle of a reply without the user noticing. The price is that answer quality can vary between them.
 
 ## Guardrails
 

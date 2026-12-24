@@ -2,6 +2,7 @@
 
 import json
 import logging
+import time
 from collections.abc import AsyncIterator
 
 import httpx2
@@ -10,6 +11,9 @@ from .config import LLM_PROVIDERS
 
 log = logging.getLogger("genie.llm")
 TIMEOUT = httpx2.Timeout(25, connect=10)  # 25 s without a new byte means the provider is stuck.
+
+REST_SECONDS = 30
+resting: dict[str, float] = {}  # Model -> when to try it again after a limit or an outage.
 
 
 class LLMUnavailable(Exception):
@@ -20,7 +24,9 @@ class Model:
     """The provider in use for one turn. Moves to the next one if a call fails."""
 
     def __init__(self):
-        self.providers = [p for p in LLM_PROVIDERS if p["key"]]
+        ready = [p for p in LLM_PROVIDERS if p["key"]]
+        # Resting models go last, not away: they may still be the only ones left.
+        self.providers = sorted(ready, key=lambda p: resting.get(p["model"], 0) > time.monotonic())
         self.usage = {"llm_calls": 0, "input_tokens": 0, "output_tokens": 0, "models": []}
 
     async def stream(self, messages: list[dict], tools: list[dict]) -> AsyncIterator[tuple[str, object]]:
@@ -42,12 +48,13 @@ class Model:
                     raise LLMUnavailable(detail) from error
                 # A garbled answer is worth one retry. A used-up quota or a timeout is not.
                 if not isinstance(error, ValueError) or attempts[provider["model"]] > 1:
+                    resting[provider["model"]] = time.monotonic() + REST_SECONDS
                     self.providers.pop(0)
         raise LLMUnavailable("no provider left")
 
     async def _call(self, provider: dict, messages: list[dict], tools: list[dict]):
         body = {
-            "model": provider["model"], "messages": for_provider(messages, provider["model"]),
+            "model": provider["model"], "messages": for_provider(messages, provider["name"]),
             "tools": allow_null(tools) if provider["name"] == "groq" else tools,
             "stream": True, "stream_options": {"include_usage": True}, "reasoning_effort": "low",
         }
@@ -79,7 +86,7 @@ class Model:
         message = {"role": "assistant", "content": text or None}
         if calls:
             message["tool_calls"] = [{k: v for k, v in c.items() if k != "index"} for c in calls]
-            message["model"] = provider["model"]
+            message["provider"] = provider["name"]
         yield "message", message
 
 
@@ -111,12 +118,15 @@ def merge_tool_call(calls: list[dict], piece: dict) -> None:
     same[-1]["function"]["arguments"] += function.get("arguments") or ""
 
 
-def for_provider(messages: list[dict], model: str) -> list[dict]:
-    """Drop our own marker, and drop vendor fields when another model wrote the message."""
+def for_provider(messages: list[dict], name: str) -> list[dict]:
+    """Drop our own marker, and vendor fields if another company's model wrote the message.
+
+    Between two Gemini models they must stay: Gemini rejects tool calls without its signature.
+    """
     result = []
     for message in messages:
-        clean = {k: v for k, v in message.items() if k != "model"}
-        if "tool_calls" in clean and message.get("model") != model:
+        clean = {k: v for k, v in message.items() if k != "provider"}
+        if "tool_calls" in clean and message.get("provider") != name:
             clean["tool_calls"] = [{k: c[k] for k in ("id", "type", "function")} for c in clean["tool_calls"]]
         result.append(clean)
     return result
