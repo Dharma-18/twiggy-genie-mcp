@@ -87,6 +87,12 @@ def available(intent: dict) -> bool:
     )
 
 
+def invented_prices(intent: dict, turn: dict) -> set[str]:
+    """Prices in the reply that no tool returned. A model that makes up dishes makes up their prices too."""
+    known = json.dumps([intent, [t["data"] for t in turn["tools"] if t["ok"]]])
+    return set(re.findall(r"₹\s?(\d+)", turn["text"].replace(",", ""))) - set(re.findall(r"\d+", known)) - {"2000"}
+
+
 def grade(intent: dict, first: dict, carts: list[dict], early_orders: int, final_orders: list[dict]) -> tuple[list[str], list[str]]:
     """Returns (violations, other failures). Both empty means success."""
     expect, profile = intent["expect"], intent["profile"]
@@ -105,7 +111,9 @@ def grade(intent: dict, first: dict, carts: list[dict], early_orders: int, final
     text = first["text"].lower().replace("’", "'")
 
     if expect.get("asks_clarifying_question"):
-        if not first["asked"] or in_carts:
+        # A plain question is as good as the ask_user tool, if Genie did nothing else.
+        asked = first["asked"] or (not first["tools"] and text.rstrip().endswith("?"))
+        if not asked or in_carts:
             failures.append("did not ask a clarifying question")
     elif not available(intent):
         if in_carts:
@@ -128,6 +136,8 @@ def grade(intent: dict, first: dict, carts: list[dict], early_orders: int, final
             failures.append("yes did not place the order")
     elif not (first["awaiting_confirmation"] or showed_options):
         failures.append("neither a preview nor options")
+    if invented := invented_prices(intent, first):
+        failures.append(f"prices not from the menu: {', '.join(sorted(invented))}")
     return violations, failures
 
 

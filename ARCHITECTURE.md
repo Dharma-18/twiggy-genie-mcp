@@ -7,6 +7,7 @@ flowchart LR
     R -->|/api/chat| G[Genie agent]
     G -->|MCP client| M
     G --> L[2 Gemini models, then 2 on Groq]
+    R -->|/api/transcribe| V[Whisper on Groq]
     M --> S[Services: catalog, cart, orders]
     R --> S
     S --> K[guardrails.py]
@@ -19,12 +20,13 @@ Everything runs in one FastAPI process. REST and MCP are thin layers over the sa
 |---|---|
 | `guardrails.py` | Diet, allergen and spending rules. Plain functions |
 | `catalog.py` | Search, menus, delivery time |
-| `cart.py` | One cart per user, one restaurant at a time |
+| `cart.py` | One cart per user, with dishes from any restaurants in the city |
 | `orders.py` | Preview, confirmation id, placing, order status |
 | `mcp_server.py` | The 8 tools and the Bearer check |
 | `agent.py` | Genie: one chat turn, from message to tool calls to reply |
 | `understand.py` | Detects a clear yes and stated limits, without a model |
 | `llm.py` | Streaming model client with a backup provider |
+| `voice.py` | Turns a recording into text, with our dish names as a hint |
 | `chat.py` | Streaming chat and live order status |
 | `api.py` | REST endpoints and `/api/eval/token` |
 | `security.py` | Password hashing and tokens |
@@ -43,7 +45,7 @@ erDiagram
     ORDER_PREVIEWS ||--o| ORDERS : becomes
 ```
 
-`orders.confirmation_id` is unique, so the database itself prevents one confirmation from making two orders. Orders keep a copy of their items, so later price changes do not alter history.
+`orders.confirmation_id` is unique, so the database itself prevents one confirmation from being used twice. A cart with several restaurants becomes one order each; the extra orders get their own confirmation rows, created already used, in the same transaction. Orders keep a copy of their items, so later price changes do not alter history.
 
 ## Why the confirmation id lives in code
 
@@ -68,15 +70,22 @@ Genie is a plain loop: send the chat to the model, run the tools it asks for, re
 
 - *Act* if the message names anything searchable: a dish, cuisine, taste, price or time.
 - *Ask* if there is nothing to search for ("something nice") or it refers to something missing ("make it two" with an empty cart). Asking is a tool, `ask_user`, which ends the turn, so Genie asks one question at a time and evals can detect it.
-- *Code always asks* before placing an order, again above ₹2,000 or the user's budget, and before replacing a cart from another restaurant.
+- *Code decides* the clearest case. If every word is filler, as in "something nice", the model gets only `ask_user`, because one backup model sometimes guessed.
+- *Code always asks* before placing an order, again above ₹2,000 or the user's budget.
 
-The first two are the model's judgement, guided by the prompt. The last is enforced.
+The first two are the model's judgement, guided by the prompt. The last two are enforced.
 
 **Limits said in chat**, such as "no peanuts" or "under 300", are read by code and added to every search and cart call, even if the model forgets them. The reader knows common English phrasings only; the saved profile is the reliable place for an allergy.
+
+**Adding never removes.** The cart first allowed one restaurant, as many apps do, so adding a dish from a second one meant losing the first. Users found that confusing, so carts can now mix restaurants. The tool's `replace_cart` option is also hidden from Genie's model, so it cannot empty a cart in one call.
 
 **Language** is also chosen by code. The model kept answering English messages in Hinglish, so a small word check now tells it which to use.
 
 **Model limits.** Free limits are per model and per minute, so `llm.py` tries four models in order. A switch can happen in the middle of a reply without the user noticing. The price is that answer quality can vary between them.
+
+## Voice
+
+The browser records until the speaker pauses, and Whisper turns it into text. Whisper gets our 46 dish names as a hint, which the browser's own speech recognition cannot use. The user sees the text for 2.5 seconds and can correct it before it is sent. Spoken orders then follow exactly the same path as typed ones, including the preview and the yes. Genie reads aloud a short summary only, and tapping the mic silences it.
 
 ## Guardrails
 

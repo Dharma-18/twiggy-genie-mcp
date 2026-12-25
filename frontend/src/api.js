@@ -14,9 +14,10 @@ export class ApiError extends Error {
 
 async function send(method, path, body, signal) {
   const headers = {}
-  if (body) headers['Content-Type'] = 'application/json'
+  const recording = body instanceof Blob
+  if (body) headers['Content-Type'] = recording ? body.type : 'application/json'
   if (getToken()) headers.Authorization = `Bearer ${getToken()}`
-  const response = await fetch(`/api${path}`, { method, headers, signal, body: body && JSON.stringify(body) })
+  const response = await fetch(`/api${path}`, { method, headers, signal, body: recording ? body : body && JSON.stringify(body) })
   if (response.ok) return response
   const data = await response.json().catch(() => ({}))
   // Our own errors have .error; FastAPI's input checks have a .detail list.

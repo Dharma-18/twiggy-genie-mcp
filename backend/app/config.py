@@ -58,8 +58,12 @@ LLM_PROVIDERS = [
     GEMINI | {"model": os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite"},
     GEMINI | {"model": "gemini-3.1-flash-lite"},
     GROQ | {"model": os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b"},
-    GROQ | {"model": "openai/gpt-oss-20b"},
+    GROQ | {"model": "qwen/qwen3.8-27b"},
 ]
+
+# Speech to text, also tried in order.
+WHISPER_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
+WHISPER_MODELS = ["whisper-large-v3", "whisper-large-v3-turbo"]
 
 # City centre, used as the user's location until they set a more exact one.
 CITIES = {
@@ -69,6 +73,17 @@ CITIES = {
     "Hyderabad": (17.3850, 78.4867),
     "Chennai": (13.0827, 80.2707),
     "Pune": (18.5204, 73.8567),
+}
+# First two digits of each city's PIN codes, to catch an address in the wrong city.
+PIN_PREFIXES = {"Bengaluru": "56", "Mumbai": "40", "Delhi": "11", "Hyderabad": "50", "Chennai": "60", "Pune": "41"}
+# For test users and the demo login. Each is close to the centre above.
+SAMPLE_ADDRESSES = {
+    "Bengaluru": "Flat 302, Residency Road, Bengaluru 560025",
+    "Mumbai": "Flat 1204, LBS Marg, Kurla West, Mumbai 400070",
+    "Delhi": "Flat 12, Barakhamba Road, Connaught Place, Delhi 110001",
+    "Hyderabad": "Flat 405, Abids Road, Hyderabad 500001",
+    "Chennai": "Flat 7, Poonamallee High Road, Periyamet, Chennai 600003",
+    "Pune": "Flat 210, Laxmi Road, Narayan Peth, Pune 411030",
 }
 CITY_ALIASES = {
     "bangalore": "Bengaluru",

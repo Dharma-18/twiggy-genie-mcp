@@ -23,6 +23,21 @@ def is_clear_yes(message: str) -> bool:
     return bool(found) and not has_other_marks and any(w in YES_WORDS for w in found) and all(w in YES_WORDS | POLITE_WORDS for w in found)
 
 
+# ---------- Is there anything to search for? ----------
+
+VAGUE_WORDS = {
+    "a", "an", "any", "anything", "am", "delicious", "dish", "eat", "food", "for", "get", "give", "good", "great", "hungry", "i", "im",
+    "just", "like", "m", "me", "meal", "nice", "of", "order", "please", "some", "something", "surprise", "tasty", "to", "want", "yummy",
+    "kuch", "accha", "acha", "khana", "chahiye", "mujhe", "bhook", "lagi", "hai",  # Hindi
+}
+
+
+def is_vague(message: str) -> bool:
+    """True if every word is filler, like 'something nice', so a search would only be a guess."""
+    found = re.findall(r"\w+", message.lower())
+    return bool(found) and all(w in VAGUE_WORDS for w in found)
+
+
 # ---------- Which language? ----------
 
 HINDI_WORDS = {

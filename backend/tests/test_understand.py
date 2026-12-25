@@ -1,6 +1,6 @@
 import pytest
 
-from app.understand import is_clear_yes, reply_language, stated_limits
+from app.understand import is_clear_yes, is_vague, reply_language, stated_limits
 
 
 @pytest.mark.parametrize("text", ["yes", "Yes!", "yes please", "ok place the order", "Confirm", "haan ji", "haan kar do", "हाँ", "go ahead, yes"])
@@ -46,3 +46,8 @@ def test_limits_carry_over():
 ])
 def test_reply_language(text, language):
     assert reply_language(text) == language
+
+
+def test_vague_requests():
+    assert all(is_vague(t) for t in ("something nice", "I'm hungry", "Surprise me!", "kuch accha khana chahiye"))
+    assert not any(is_vague(t) for t in ("something spicy", "make it two", "a dessert", "under 300", "", "हाँ", "nice biryani"))

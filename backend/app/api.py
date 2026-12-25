@@ -1,5 +1,6 @@
 """REST API used by the web app, plus the test-token endpoint."""
 
+import re
 import secrets
 from typing import Annotated, Literal
 
@@ -9,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import cart, catalog, orders
-from .config import CITIES
+from .config import CITIES, PIN_PREFIXES, SAMPLE_ADDRESSES
 from .db import get_db
 from .errors import ServiceError
 from .models import User
@@ -28,6 +29,9 @@ Me = Annotated[User, Depends(current_user)]
 
 def location(profile: ProfileIn) -> tuple[float, float]:
     """The given coordinates if they are near the chosen city, else its centre."""
+    pin = re.search(r"\b[1-9]\d{5}\s*$", profile.address)
+    if pin and not pin[0].startswith(PIN_PREFIXES[profile.city]):
+        raise ServiceError("PIN_MISMATCH", f"PIN code {pin[0].strip()} is not in {profile.city}.", 422)
     lat, lng = CITIES[profile.city]
     if profile.lat is None or profile.lng is None:
         return lat, lng
@@ -68,7 +72,7 @@ def eval_token(body: Preferences, db: Db):
     user = User(
         email=f"eval-{secrets.token_hex(8)}@test.invalid", password_hash=None, name="Test user",
         diet=body.diet, allergens=body.allergens, budget=body.budget,
-        city=body.city, address=f"1 Test Street, {body.city}", lat=lat, lng=lng,
+        city=body.city, address=SAMPLE_ADDRESSES[body.city], lat=lat, lng=lng,
     )
     db.add(user)
     db.commit()

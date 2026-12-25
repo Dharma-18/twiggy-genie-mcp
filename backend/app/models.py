@@ -120,6 +120,7 @@ class Conversation(Base):
     # Limits the user stated in chat: avoid, diet, max_total.
     limits: Mapped[dict] = mapped_column(JSON, default=dict)
     last_options: Mapped[str] = mapped_column(Text, default="")  # So "the second one" works.
+    # No longer used, but the live table has it and it may not be null.
     replace_offered: Mapped[bool] = mapped_column(Boolean, default=False)
 
 

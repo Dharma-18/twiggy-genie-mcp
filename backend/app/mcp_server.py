@@ -91,11 +91,11 @@ def add_to_cart(
     dish_id: Annotated[str, Field(description="For example D0001")],
     quantity: Annotated[int, Field(description="How many. With mode 'set', 0 removes the dish.", ge=0, le=50)] = 1,
     mode: Annotated[Literal["add", "set"], Field(description="'add' adds to the current quantity, 'set' makes it exactly this quantity")] = "add",
-    replace_cart: Annotated[bool, Field(description="Empty the cart first if it holds another restaurant's dishes. Only after the user agrees.")] = False,
+    replace_cart: Annotated[bool, Field(description="Empty the whole cart first. Only if the user asks to start over.")] = False,
     diet: Annotated[Diet | None, Field(description="Refuse the dish if it breaks this diet too. The saved diet always applies.")] = None,
     exclude_allergens: Annotated[list[str] | None, Field(description="Refuse the dish if it contains these too. Saved allergies always apply.")] = None,
 ) -> CartOut:
-    """Add a dish, change its quantity or remove it. Refused if the dish breaks the user's diet or allergies, or the restaurant is closed."""
+    """Add a dish, change its quantity or remove it. The cart may mix restaurants. Refused if the dish breaks the user's diet or allergies, or the restaurant is closed."""
     with user_session(ctx) as (db, user):
         return cart.add(db, user.id, dish_id, quantity, mode, replace_cart, diet, exclude_allergens)
 
@@ -119,7 +119,7 @@ def place_order(
     ctx: Context,
     confirmation_id: Annotated[str, Field(description="From preview_order, after the user said yes to that preview")],
 ) -> PlaceOrderOut:
-    """Place the previewed order. Above ₹2,000 or the user's budget, the first call does not order: it returns a new confirmation_id, and the user must be asked again."""
+    """Place the previewed cart, as one order per restaurant. Above ₹2,000 or the user's budget, the first call does not order: it returns a new confirmation_id, and the user must be asked again."""
     with user_session(ctx) as (db, user):
         return orders.place(db, user.id, confirmation_id)
 

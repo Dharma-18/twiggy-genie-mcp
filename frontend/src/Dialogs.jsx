@@ -1,9 +1,10 @@
 import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, getToken } from './api.js'
+import { toForm, toProfile } from './profile.js'
 import ProfileFields from './ProfileFields.jsx'
 
-function Dialog({ title, onClose, children }) {
+export function Dialog({ title, onClose, children }) {
   const ref = useRef(null)
   useEffect(() => {
     ref.current.showModal()
@@ -18,15 +19,13 @@ function Dialog({ title, onClose, children }) {
 }
 
 export function ProfileDialog({ profile, onClose, onSaved }) {
-  const [value, setValue] = useState(profile)
+  const [value, setValue] = useState(() => toForm(profile))
   const [error, setError] = useState('')
 
   async function save(event) {
     event.preventDefault()
-    // A new city needs a new location, so let the server use that city's centre.
-    const moved = value.city !== profile.city
     try {
-      onSaved(await api('PUT', '/profile', moved ? { ...value, lat: null, lng: null } : value))
+      onSaved(await api('PUT', '/profile', toProfile(value)))
     } catch (e) {
       setError(e.message)
     }

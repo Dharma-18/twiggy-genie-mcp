@@ -18,17 +18,20 @@ export default function SidePanel({ open, onClose, tab, setTab, count, notice, .
   )
 }
 
-function Cart({ cart, changeCart, say, busy }) {
-  if (!cart?.items.length) return <p className="muted center-text empty">Your cart is empty. Ask Genie for something tasty.</p>
+function Cart({ cart, changeCart, say, busy, address, onEditProfile }) {
+  if (!cart?.items.length) return <p className="muted center-text empty">Your cart is empty. Pick something, or ask Genie.</p>
   const set = (item, quantity) => changeCart({ dish_id: item.dish_id, quantity, mode: 'set' })
   return (
     <>
-      <div className="card tinted"><strong>{cart.restaurant_name}</strong><p className="muted small">About {cart.eta_minutes} minutes</p></div>
+      <div className="card tinted">
+        <strong>Arrives in about {cart.eta_minutes} minutes</strong>
+        <p className="muted small">To {address} <button className="link" onClick={onEditProfile}>Change</button></p>
+      </div>
       {cart.items.map((i) => (
         <div key={i.dish_id} className="cart-item">
           <div className="line"><strong>{i.name}</strong><strong>₹{i.line_total}</strong></div>
           <div className="line">
-            <span className="muted small">₹{i.unit_price} each</span>
+            <span className="muted small">{i.restaurant_name}<br />₹{i.unit_price} each</span>
             <span className="stepper">
               <button onClick={() => set(i, i.quantity - 1)} aria-label={`One less ${i.name}`}><Minus size={14} /></button>
               {i.quantity}

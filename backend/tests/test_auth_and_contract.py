@@ -62,3 +62,12 @@ def test_exactly_the_required_tools_with_schemas(agent):
         assert tool["description"] and tool["inputSchema"]["type"] == "object"
         assert tool["outputSchema"]["properties"]
         assert "ctx" not in tool["inputSchema"].get("properties", {})
+
+
+def test_pin_code_must_match_the_city(agent):
+    user = agent()
+    profile = user.client.get("/api/profile", headers=user.headers).json()
+    assert profile["address"].endswith("560025")  # Test users get a realistic address too.
+    wrong = user.client.put("/api/profile", headers=user.headers, json=profile | {"address": "Flat 2, Linking Road, Bengaluru 400050"})
+    assert wrong.status_code == 422 and wrong.json()["error"]["code"] == "PIN_MISMATCH"
+    assert user.client.put("/api/profile", headers=user.headers, json=profile | {"address": "Flat 2, 100 Feet Road, Bengaluru 560038"}).status_code == 200

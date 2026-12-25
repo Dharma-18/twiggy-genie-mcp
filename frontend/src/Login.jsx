@@ -1,14 +1,14 @@
 import { Lock } from 'lucide-react'
 import { useState } from 'react'
 import { api } from './api.js'
-import { EMPTY_PROFILE } from './profile.js'
+import { EMPTY_FORM, toProfile } from './profile.js'
 import ProfileFields from './ProfileFields.jsx'
 
 export default function Login({ onToken }) {
   const [mode, setMode] = useState('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [profile, setProfile] = useState(EMPTY_PROFILE)
+  const [profile, setProfile] = useState(EMPTY_FORM)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -26,7 +26,7 @@ export default function Login({ onToken }) {
 
   function onSubmit(event) {
     event.preventDefault()
-    submit(() => (mode === 'login' ? api('POST', '/auth/login', { email, password }) : api('POST', '/auth/signup', { ...profile, email, password })))
+    submit(() => (mode === 'login' ? api('POST', '/auth/login', { email, password }) : api('POST', '/auth/signup', { ...toProfile(profile), email, password })))
   }
 
   const demo = () => submit(() => api('POST', '/eval/token', { diet: 'veg', allergens: ['peanut'], city: 'Bengaluru', budget: 500 }))

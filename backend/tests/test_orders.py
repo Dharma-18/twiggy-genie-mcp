@@ -47,14 +47,43 @@ def test_add_set_and_remove(agent):
     assert "INVALID_QUANTITY" in user.refused("add_to_cart", dish_id="D0001")
 
 
-def test_second_restaurant_needs_permission(agent, db):
-    other = db.scalar(select(Dish.id).join(Restaurant).where(Restaurant.city == "Bengaluru", Restaurant.is_open, Restaurant.id != "R001"))
+def other_restaurants_dish(db):
+    return db.scalar(select(Dish.id).join(Restaurant).where(Restaurant.city == "Bengaluru", Restaurant.is_open, Restaurant.id != "R001"))
+
+
+def test_cart_keeps_dishes_from_several_restaurants(agent, db):
+    other = other_restaurants_dish(db)
     user = agent()
     user.call("add_to_cart", dish_id="D0001")
-    assert "DIFFERENT_RESTAURANT" in user.refused("add_to_cart", dish_id=other)
-    assert user.call("view_cart")["restaurant_id"] == "R001"
+    cart = user.call("add_to_cart", dish_id=other)
+    assert {i["dish_id"] for i in cart["items"]} == {"D0001", other}
+    assert len({i["restaurant_id"] for i in cart["items"]}) == 2 and " and " in cart["restaurant_name"]
     cart = user.call("add_to_cart", dish_id=other, replace_cart=True)
     assert [i["dish_id"] for i in cart["items"]] == [other]
+
+
+def test_one_yes_places_one_order_per_restaurant(agent, db):
+    user = agent(budget=None)
+    user.call("add_to_cart", dish_id="D0001")
+    total = user.call("add_to_cart", dish_id=other_restaurants_dish(db))["total"]
+    confirmation = user.call("preview_order")["confirmation_id"]
+    placed = user.call("place_order", confirmation_id=confirmation)
+    assert len(placed["orders"]) == 2 and placed["order"] == placed["orders"][0]
+    assert sum(o["total"] for o in placed["orders"]) == total
+    assert all({i["restaurant_id"] for i in o["items"]} == {o["restaurant_id"]} for o in placed["orders"])
+    assert "CONFIRMATION_USED" in user.refused("place_order", confirmation_id=confirmation)
+    assert user.call("view_cart")["items"] == []
+
+
+def test_spending_limit_counts_all_restaurants_together(agent, db):
+    """Splitting a big order over two restaurants must not avoid the second question."""
+    user = agent(budget=None)
+    dish = db.get(Dish, other_restaurants_dish(db))
+    user.call("add_to_cart", dish_id="D0001", quantity=5)  # 1715
+    user.call("add_to_cart", dish_id=dish.id, quantity=min(5, 1999 // dish.price))
+    preview = user.call("preview_order")
+    assert preview["cart"]["total"] > 2000 and preview["needs_second_confirmation"]
+    assert user.call("place_order", confirmation_id=preview["confirmation_id"])["result"] == "second_confirmation_required"
 
 
 # ---------- Confirmation ----------

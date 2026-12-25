@@ -41,13 +41,15 @@ form.card, dialog form { display: grid; gap: .9rem; }
 label { display: grid; gap: .3rem; font-weight: 600; font-size: .85rem; }
 label input, label select { font-weight: 400; font-size: 1rem; padding: .55rem .7rem; border: 1px solid #cfc8bf; border-radius: 10px; background: var(--card); width: 100%; }
 .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: .7rem; }
-fieldset { border: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; } legend { font-weight: 600; font-size: .85rem; margin-bottom: .4rem; }
-dialog { margin: auto; border: 0; border-radius: 16px; padding: 1.5rem; width: min(500px, calc(100% - 2rem)); color: inherit; }
+fieldset { border: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; } 
+.address { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; } .address .wide { grid-column: 1 / -1; } .hint { font-weight: 400; }
+legend { font-weight: 600; font-size: .85rem; margin-bottom: .4rem; }
+dialog { margin: auto; border: 0; border-radius: 16px; padding: 1.5rem; width: min(500px, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); color: inherit; }
 dialog[open] { display: grid; gap: 1rem; } dialog::backdrop { background: #0006; } .close { position: absolute; right: .8rem; top: .8rem; }
 
 /* Layout */
 .app { height: 100dvh; display: grid; grid-template: auto 1fr / 1fr 360px; }
-header { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .7rem 1.2rem; background: var(--card); border-bottom: 1px solid var(--line); }
+header { min-width: 0; grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .7rem 1.2rem; background: var(--card); border-bottom: 1px solid var(--line); }
 nav { display: flex; gap: .5rem; } nav button { white-space: nowrap; }
 .profile-pills { display: flex; gap: .4rem; border-radius: 99px; background: var(--bg); padding: .3rem; overflow-x: auto; }
 .profile-pills span { background: var(--card); border: 1px solid var(--line); border-radius: 99px; padding: .1rem .7rem; font-size: .8rem; white-space: nowrap; }
@@ -56,7 +58,7 @@ aside { background: var(--card); border-left: 1px solid var(--line); padding: 1.
 .empty { padding: 2rem 1rem; } .phone-only { display: none; }
 
 /* Chat */
-.chat { display: grid; grid-template-rows: 1fr auto; min-height: 0; min-width: 0; }
+.chat { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; min-width: 0; }
 .messages { overflow-y: auto; } .column { width: min(760px, 100%); margin: 0 auto; padding: 1.2rem; }
 .messages .column { display: grid; gap: 1.2rem; }
 .welcome { text-align: center; padding: 14vh 1rem 0; display: grid; gap: .5rem; }
@@ -68,7 +70,7 @@ aside { background: var(--card); border-left: 1px solid var(--line); padding: 1.
 .trace summary { padding: .5rem .8rem; cursor: pointer; list-style: none; font-weight: 600; } .trace .arrow { float: right; margin-top: 4px; } .trace[open] .arrow { rotate: 90deg; }
 .trace > div { display: grid; grid-template-columns: 1fr auto; gap: .2rem 1rem; border-top: 1px solid var(--line); padding: .5rem .8rem; }
 .trace .refused { background: var(--red-soft); } .trace div p { grid-column: 1 / -1; color: var(--red); }
-.dish { display: flex; justify-content: space-between; gap: 1rem; } .dish .right { display: grid; justify-items: end; align-content: space-between; }
+.dish { display: flex; justify-content: space-between; align-items: center; gap: 1rem; } .dish h4 { font-size: .92rem; } .dish > :last-child { flex: none; }
 .mark { display: inline-block; width: 14px; height: 14px; border: 1.5px solid; border-radius: 3px; vertical-align: -2px; background: radial-gradient(circle, currentColor 38%, #0000 42%); }
 .mark.veg { color: var(--green); } .mark.egg { color: #b07800; } .mark.nonveg { color: var(--red); }
 .preview { display: grid; gap: .6rem; } .preview.warn { border: 2px solid #d98b00; } .warning { background: var(--amber); border-radius: 10px; padding: .5rem .8rem; font-size: .88rem; }
@@ -77,6 +79,18 @@ aside { background: var(--card); border-left: 1px solid var(--line); padding: 1.
 .inputbar:focus-within { border-color: var(--brand); } .inputbar input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: 1rem; }
 .send { background: var(--brand); border: 0; color: #fff; border-radius: 50%; width: 38px; height: 38px; padding: 0; }
 .listening { color: var(--red); animation: pulse 1s infinite; }
+
+.voice-note { display: flex; align-items: center; justify-content: space-between; gap: .6rem; font-size: .88rem; font-weight: 600; }
+.spin { animation: spin 1s linear infinite; } @keyframes spin { to { rotate: 1turn; } }
+
+/* Food near you */
+.view-tabs { padding: .7rem 1.2rem 0; display: grid; justify-content: center; } .view-tabs .tabs button { padding: .4rem 1.2rem; }
+.browse { width: min(1080px, 100%); margin: 0 auto; padding: 1rem 1.2rem; display: grid; gap: .8rem; }
+.address-line { color: var(--muted); font-size: .88rem; } .address-line u, .link { color: var(--brand); font-weight: 600; } .link { border: 0; background: none; padding: 0; font-size: inherit; text-decoration: underline; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 1rem; }
+.restaurant { display: grid; gap: .8rem; align-content: start; } .restaurant-head { display: flex; gap: .8rem; align-items: center; }
+.tile { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); flex: none; }
+.notice { margin: .7rem 1.2rem 0; }
 
 /* Panel */
 .cart-item { display: grid; gap: .3rem; border-bottom: 1px solid var(--line); padding-bottom: .8rem; }
@@ -92,6 +106,6 @@ aside { background: var(--card); border-left: 1px solid var(--line); padding: 1.
   .app { grid-template-columns: minmax(0, 1fr); } .phone-only { display: inline-block; }
   header { flex-wrap: wrap; padding: .6rem .8rem; gap: .5rem; } h1 { font-size: 1.05rem; } nav { gap: .3rem; } nav button { padding: .45rem .6rem; } nav span { display: none; } .profile-pills { order: 3; width: 100%; }
   aside { position: fixed; inset: 0; z-index: 5; display: none; } aside.open { display: grid; } aside > .icon { justify-self: end; }
-  .composer .chips { flex-wrap: nowrap; overflow-x: auto; } .composer .chip { white-space: nowrap; }
+  .browse, .column { padding-inline: .8rem; } .cuisines, .composer .chips { flex-wrap: nowrap; overflow-x: auto; } .cuisines .chip, .composer .chip { white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }

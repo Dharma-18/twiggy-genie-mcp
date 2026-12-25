@@ -139,16 +139,30 @@ def test_total_above_the_stated_limit_is_pointed_out(chat):
     assert "above the ₹400 you asked for" in text
 
 
-def test_cart_is_replaced_only_after_asking(chat):
-    c = chat()
+def test_adding_another_dish_never_loses_the_first(chat):
+    c = chat(budget=None)
     c.say("dosa", ADD, "Added.")
     other = c.user.call("search_restaurants", cuisine="Chinese")["restaurants"][0]["matching_dishes"][0]["dish_id"]
-    replace = [("add_to_cart", {"dish_id": other, "replace_cart": True})]
-    c.say("noodles instead", replace, replace, [("ask_user", {"question": "Replace your cart?", "options": ["Yes", "No"]})])
-    assert all(not t["ok"] for t in c.tools())
-    assert {"type": "ask", "options": ["Yes", "No"]} in c.events
-    c.say("yes", replace, "Replaced.")
-    assert c.tools()[0]["ok"] and c.tools()[0]["data"]["items"][0]["dish_id"] == other
+    c.say("also noodles", [("add_to_cart", {"dish_id": other, "replace_cart": True})], PREVIEW)  # Even if the model asks to replace.
+    assert {i["dish_id"] for i in c.user.call("view_cart")["items"]} == {"D0001", other}
+    tools = {t["function"]["name"]: t["function"]["parameters"]["properties"] for t in c.seen[0][1]}
+    assert "replace_cart" not in tools["add_to_cart"]
+    assert c.say("yes").count("is placed") == 2
+
+
+def test_preview_is_shown_even_if_the_model_forgets(chat):
+    c = chat()
+    assert "Reply **yes**" in c.say("dosa please", ADD, "Added. Shall I confirm?")
+    assert "is placed" in c.say("yes")
+
+
+def test_vague_request_can_only_be_answered_with_a_question(chat):
+    c = chat()
+    ask = [("ask_user", {"question": "What cuisine do you like?"})]
+    c.say("something nice", [("search_restaurants", {})], ask)  # The search is not even offered.
+    assert not c.tools() and [t["function"]["name"] for t in c.seen[0][1]] == ["ask_user"]
+    c.say("surprise me", [("search_restaurants", {})], "How about a dosa?")
+    assert c.tools()[0]["ok"]
 
 
 def test_model_sees_state_but_never_injected_text(chat):
@@ -206,6 +220,9 @@ def test_tool_call_pieces_are_joined():
     message = {"role": "assistant", "content": None, "provider": "gemini", "tool_calls": calls}
     assert "extra_content" in for_provider([message], "gemini")[0]["tool_calls"][0]
     assert "extra_content" not in for_provider([message], "groq")[0]["tool_calls"][0]
+    # A reply that began on Groq and moves to Gemini needs the documented skip value, or Gemini answers 400.
+    moved = for_provider([message | {"provider": "groq"}], "gemini")[0]["tool_calls"][0]
+    assert moved["extra_content"]["google"]["thought_signature"] == "skip_thought_signature_validator"
 
 
 def test_optional_arguments_may_be_null_for_groq():

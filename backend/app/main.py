@@ -12,6 +12,7 @@ from .config import ROOT
 from .errors import ServiceError
 from .mcp_server import RequireBearer, mcp, mcp_app
 from .seed import init_db
+from .voice import router as voice_router
 
 
 @asynccontextmanager
@@ -24,6 +25,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Twiggy Commerce API", version="1.0.0", lifespan=lifespan)
 app.include_router(router)
 app.include_router(chat_router)
+app.include_router(voice_router)
 app.router.routes.extend(mcp_app.routes)  # Adds /mcp
 app.add_middleware(RequireBearer)
 

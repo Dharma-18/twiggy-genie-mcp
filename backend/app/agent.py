@@ -20,18 +20,19 @@ from .db import SessionLocal
 from .guardrails import dish_allergens
 from .llm import LLMUnavailable, Model
 from .models import Conversation, User
-from .understand import is_clear_yes, reply_language, stated_limits
+from .understand import is_clear_yes, is_vague, reply_language, stated_limits
 
 MAX_STEPS = 8  # Model calls per message, so a confused model cannot loop forever.
 KEEP_MESSAGES = 30
 PREVIEW_BUTTON = "Preview my order"  # Sent by the cart button; needs no model.
 IST = timezone(timedelta(hours=5, minutes=30))
 
-PROMPT = """You are Genie, the ordering assistant of Twiggy, a food delivery app in India. Be warm and brief.
+PROMPT = """You are Genie, the ordering assistant of Twiggy, a food delivery app in India. Be warm and brief: at most two short sentences, plus a list of up to three dishes. Replies are also read aloud.
 
 ASK OR ACT
 - Act when the request names a dish, cuisine, restaurant, meal type, taste, price or time limit, or diet. Any one of these is enough, even a diet alone. Pick sensible defaults and say what you picked. Never ask about something you can look up.
 - Call ask_user, once, when there is nothing to search for ("something nice") or the message points at something that does not exist ("make it two" with an empty cart).
+- "Also", "and" or "too" means ADD to the cart. Never remove or replace dishes the user did not ask you to. Prefer the restaurant already in the cart; if it has no such dish, use another one. A cart may mix restaurants.
 - "make it two" with one dish in the cart: set that dish's quantity to 2.
 
 ORDERING
@@ -97,11 +98,16 @@ def simple_schema(node):
     return {k: simple_schema(v) for k, v in node.items() if not (k == "title" and isinstance(v, str))}
 
 
+def without_replace(schema: dict) -> dict:
+    """Genie cannot empty a cart in one go, so a slip never loses what the user already picked."""
+    return schema | {"properties": {k: v for k, v in schema.get("properties", {}).items() if k != "replace_cart"}}
+
+
 async def tools_for_model(client: Client) -> list[dict]:
     """The MCP tools as function definitions. place_order is held back on purpose."""
     listed = (await client.list_tools()).tools
     return [
-        {"type": "function", "function": {"name": t.name, "description": t.description, "parameters": simple_schema(t.input_schema)}}
+        {"type": "function", "function": {"name": t.name, "description": t.description, "parameters": without_replace(simple_schema(t.input_schema))}}
         for t in listed if t.name != "place_order"
     ] + [ASK_USER]
 
@@ -118,8 +124,8 @@ def dish_line(d: dict) -> str:
 def cart_line(c: dict) -> str:
     if not c["items"]:
         return "empty"
-    items = ", ".join(f"{i['quantity']} x {i['name']} ({i['dish_id']}, ₹{i['unit_price']} each)" for i in c["items"])
-    return f"{items} from {c['restaurant_name']} ({c['restaurant_id']}). Total ₹{c['total']}, about {c['eta_minutes']} min."
+    items = ", ".join(f"{i['quantity']} x {i['name']} ({i['dish_id']}, ₹{i['unit_price']} each) from {i['restaurant_name']} ({i['restaurant_id']})" for i in c["items"])
+    return f"{items}. Total ₹{c['total']}, about {c['eta_minutes']} min."
 
 
 def result_for_model(name: str, data: dict) -> str:
@@ -146,7 +152,8 @@ def preview_text(p: dict, max_total: int | None) -> str:
     """Written by code, so the user always confirms real numbers."""
     c = p["cart"]
     lines = [f"Here's your order from **{c['restaurant_name']}**:"]
-    lines += [f"- {i['quantity']} × {i['name']}: ₹{i['line_total']}" for i in c["items"]]
+    mixed = len({i["restaurant_id"] for i in c["items"]}) > 1
+    lines += [f"- {i['quantity']} × {i['name']}{' (' + i['restaurant_name'] + ')' if mixed else ''}: ₹{i['line_total']}" for i in c["items"]]
     lines.append(f"\n**Total ₹{c['total']}**, arriving in about {c['eta_minutes']} minutes at {p['delivery_address']}.")
     warnings = list(p["warnings"])
     if max_total and c["total"] > max_total:
@@ -168,7 +175,7 @@ def state_for_model(db, user: User, conv: Conversation, text: str) -> str:
         f"Said in this chat: avoid {', '.join(limits.get('avoid', [])) or 'nothing extra'}; diet {limits.get('diet') or 'as saved'}; price limit {limits.get('max_total') or 'none'}.",
         f"Cart: {cart_line(cart.view(db, user).model_dump())}",
         "Past orders, newest first ('my usual' means these): " + ("; ".join(
-            ", ".join(f"{i.quantity} x {i.name} ({i.dish_id})" for i in o.items) + f" from {o.restaurant_name}, {o.status}" for o in past
+            ", ".join(f"{i.quantity} x {i.name} ({i.dish_id})" for i in o.items) + f" from {o.restaurant_name}, {o.status}, order_id {o.order_id}" for o in past
         ) or "none"),
     ]
     if conv.last_options:
@@ -187,13 +194,13 @@ class Turn:
         self.tool_calls = 0
         self.reply = ""
         self.new_pending: str | None = None
-        self.replace_refused = False
+        self.unseen_cart = False  # The cart changed and is not empty, but no preview was shown yet.
 
     async def run(self) -> AsyncIterator[dict]:
         with SessionLocal() as db:
             user = db.get(User, self.user_id)
             self.conv = db.get(Conversation, self.user_id) or Conversation(
-                user_id=self.user_id, messages=[], limits={}, last_options="", replace_offered=False
+                user_id=self.user_id, messages=[], limits={}, last_options=""
             )
             self.conv.limits = stated_limits(self.text, self.conv.limits)
             self.messages = [
@@ -228,7 +235,6 @@ class Turn:
         history = [*self.conv.messages, {"role": "user", "content": self.text}, {"role": "assistant", "content": self.reply or "(no reply)"}]
         self.conv.messages = history[-KEEP_MESSAGES:]
         self.conv.pending_confirmation_id = self.new_pending
-        self.conv.replace_offered = self.replace_refused
         with SessionLocal() as db:
             db.merge(self.conv)
             db.commit()
@@ -251,10 +257,12 @@ class Turn:
             self.new_pending = self.data["confirmation_id"]
             yield self.say("One more check before I place this:\n" + "\n".join(f"- {w}" for w in self.data["warnings"]) + "\n\nAre you sure? Reply **yes** again to place it.")
         else:
-            order = self.data["order"]
+            placed = self.data["orders"]
             self.conv.limits = self.conv.limits | {"max_total": None}  # The price limit was for this order.
             self.conv.last_options = ""
-            yield self.say(f"Done! Your order from **{order['restaurant_name']}** is placed, ₹{order['total']}. It should arrive in about {order['eta_minutes']} minutes. You can cancel until the restaurant starts preparing it.")
+            yield self.say("\n".join(
+                f"Done! Your order from **{o['restaurant_name']}** is placed, ₹{o['total']}. It should arrive in about {o['eta_minutes']} minutes." for o in placed
+            ) + "\n\nYou can cancel until the restaurant starts preparing it.")
 
     async def preview_button(self) -> AsyncIterator[dict]:
         async for event in self.show_preview():
@@ -273,6 +281,9 @@ class Turn:
 
     async def think(self) -> AsyncIterator[dict]:
         tools = await tools_for_model(self.client)
+        just_asked = bool(self.conv.messages) and "?" in self.conv.messages[-1]["content"]
+        if is_vague(self.text) and not just_asked:  # Ask once. "Surprise me" as the answer gets suggestions.
+            tools = [ASK_USER]
         for _ in range(MAX_STEPS):
             message = None
             async for kind, value in self.model.stream(self.messages, tools):
@@ -283,6 +294,9 @@ class Turn:
                     message = value
             self.messages.append(message)
             if not message.get("tool_calls"):
+                if self.unseen_cart:  # The model forgot the preview, so code shows it.
+                    async for event in self.show_preview():
+                        yield event
                 return
             for call in message["tool_calls"]:
                 name = call["function"]["name"]
@@ -327,8 +341,8 @@ class Turn:
         if name == "search_restaurants" and self.conv.limits["max_total"]:
             price = args.get("max_price")
             args["max_price"] = min(price, self.conv.limits["max_total"]) if isinstance(price, int) else self.conv.limits["max_total"]
-        if name == "add_to_cart" and not self.conv.replace_offered:
-            args["replace_cart"] = False  # Only after the user has been asked, in an earlier message.
+        if name == "add_to_cart":
+            args["replace_cart"] = False
         return args
 
     async def tool(self, name: str, args: dict) -> AsyncIterator[dict]:
@@ -346,5 +360,5 @@ class Turn:
         }
         if self.ok and name == "search_restaurants":
             self.conv.last_options = result_for_model(name, self.data)
-        if self.error.startswith("DIFFERENT_RESTAURANT"):
-            self.replace_refused = True
+        if self.ok and name == "add_to_cart":
+            self.unseen_cart = bool(self.data["items"])

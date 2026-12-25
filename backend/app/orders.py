@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from .cart import cart_out, cart_problems, load_items, lock_user, raise_first
+from .cart import by_restaurant, cart_out, cart_problems, load_items, lock_user, raise_first
 from .config import CANCELLABLE, CONFIRMATION_MINUTES, ORDER_TIMELINE
 from .errors import ServiceError
 from .guardrails import spending_warnings
@@ -86,15 +86,24 @@ def place(db: Session, user_id: str, confirmation_id: str) -> PlaceOrderOut:
             message="NOT placed yet. Tell the user about the warnings and ask again. Only after a second clear yes, call place_order with this new confirmation_id.",
         )
 
-    order = Order(
-        user_id=user.id, restaurant_id=cart.restaurant_id, confirmation_id=row.id,
-        items=[line.model_dump() for line in cart.items], total=cart.total,
-        address=user.address, eta_minutes=cart.eta_minutes,
-    )
-    db.add(order)
+    # One yes covers the whole cart, but each restaurant cooks and delivers its own order.
+    placed = []
+    for group in by_restaurant(items):
+        part = cart_out(user, group)
+        if placed:  # An id can belong to one order only, so further orders get their own, already used.
+            row = new_preview(db, user, items, is_reconfirmation=row.is_reconfirmation)
+            row.used_at = now()
+        order = Order(
+            user_id=user.id, restaurant_id=part.restaurant_id, confirmation_id=row.id,
+            items=[line.model_dump() for line in part.items], total=part.total,
+            address=user.address, eta_minutes=part.eta_minutes,
+        )
+        db.add(order)
+        placed.append(order)
     db.execute(delete(CartItem).where(CartItem.user_id == user.id))
     db.commit()
-    return PlaceOrderOut(result="placed", order=order_out(order), message="Order placed. Payment is simulated.")
+    done = [order_out(order) for order in placed]
+    return PlaceOrderOut(result="placed", order=done[0], orders=done, message="Order placed. Payment is simulated.")
 
 
 # ---------- Lifecycle ----------

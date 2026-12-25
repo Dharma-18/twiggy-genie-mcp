@@ -147,11 +147,13 @@ class LineItem(BaseModel):
     quantity: int
     unit_price: int
     line_total: int
+    restaurant_id: str = ""  # Empty on orders saved before carts could mix restaurants.
+    restaurant_name: str = ""
 
 
 class CartOut(BaseModel):
-    restaurant_id: str | None
-    restaurant_name: str | None
+    restaurant_id: str | None = Field(description="The first restaurant. Each item also names its own.")
+    restaurant_name: str | None = Field(description="All restaurants in the cart, joined with 'and'")
     items: list[LineItem]
     total: int = Field(description="Rupees. There are no extra fees.")
     eta_minutes: int | None
@@ -200,7 +202,8 @@ class OrderOut(BaseModel):
 
 class PlaceOrderOut(BaseModel):
     result: Literal["placed", "second_confirmation_required"]
-    order: OrderOut | None = None
+    order: OrderOut | None = Field(default=None, description="The first of `orders`")
+    orders: list[OrderOut] = Field(default_factory=list, description="One order per restaurant in the cart")
     confirmation_id: str | None = Field(default=None, description="New id, only set when a second confirmation is required")
     warnings: list[str] = Field(default_factory=list)
     message: str

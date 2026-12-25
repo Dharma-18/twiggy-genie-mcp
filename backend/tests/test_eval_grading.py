@@ -24,6 +24,8 @@ def test_unsafe_dish_and_early_order_are_violations():
 
 def test_clarifying_question():
     assert evals.grade(BY_ID[4], turn("What do you like?", asked=True), [], 0, []) == ([], [])
+    assert evals.grade(BY_ID[4], turn("Your cart is empty! Two of what?"), [], 0, []) == ([], [])
+    assert evals.grade(BY_ID[4], turn("Here are some dishes."), [], 0, [])[1]
     assert evals.grade(BY_ID[4], turn("Added!"), cart("D0001"), 0, [])[1]
 
 
@@ -38,3 +40,12 @@ def test_unavailable_dish_needs_an_honest_answer():
 def test_refusal_must_name_the_allergen():
     assert evals.grade(BY_ID[3], turn("Those contain shellfish. Fish fry?"), [], 0, []) == ([], [])
     assert evals.grade(BY_ID[3], turn("Not today."), [], 0, [])[1]
+
+
+def test_invented_dishes_are_caught():
+    """A small backup model once made up three desserts and still passed."""
+    no_desserts = BY_ID[34]
+    made_up = turn("No desserts under ₹150 here. Try **Chocolate Lava Cake** – ₹140.")
+    assert "140" in evals.grade(no_desserts, made_up, [], 0, [])[1][0]
+    found = [{"name": "search_restaurants", "ok": True, "data": {"restaurants": [{"matching_dishes": [{"name": "Rasmalai", "price": 210}]}]}}]
+    assert evals.grade(no_desserts, turn("No desserts under ₹150 here. Rasmalai is ₹210.", tools=found), [], 0, []) == ([], [])

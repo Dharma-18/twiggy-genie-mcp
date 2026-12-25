@@ -122,11 +122,14 @@ def for_provider(messages: list[dict], name: str) -> list[dict]:
     """Drop our own marker, and vendor fields if another company's model wrote the message.
 
     Between two Gemini models they must stay: Gemini rejects tool calls without its signature.
+    For calls written by another company's model, Google documents a value that skips that check.
     """
     result = []
     for message in messages:
         clean = {k: v for k, v in message.items() if k != "provider"}
         if "tool_calls" in clean and message.get("provider") != name:
             clean["tool_calls"] = [{k: c[k] for k in ("id", "type", "function")} for c in clean["tool_calls"]]
+            if name == "gemini":
+                clean["tool_calls"][0]["extra_content"] = {"google": {"thought_signature": "skip_thought_signature_validator"}}
         result.append(clean)
     return result

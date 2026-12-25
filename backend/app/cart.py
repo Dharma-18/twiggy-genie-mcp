@@ -1,4 +1,4 @@
-"""The cart: one per user, one restaurant at a time."""
+"""The cart: one per user. It may hold dishes from several restaurants; each becomes its own order."""
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, joinedload
@@ -27,6 +27,13 @@ def load_items(db: Session, user: User) -> list[CartItem]:
     return list(db.scalars(stmt))
 
 
+def by_restaurant(items: list[CartItem]) -> list[list[CartItem]]:
+    groups: dict[str, list[CartItem]] = {}
+    for item in items:
+        groups.setdefault(item.dish.restaurant_id, []).append(item)
+    return list(groups.values())
+
+
 def restaurant_problems(user: User, r: Restaurant) -> list[str]:
     problems = []
     if not r.is_open:
@@ -40,26 +47,30 @@ def cart_problems(user: User, items: list[CartItem]) -> list[str]:
     """Every rule again on the whole cart: the profile or a restaurant may have changed."""
     if not items:
         return ["CART_EMPTY: the cart is empty"]
-    problems = restaurant_problems(user, items[0].dish.restaurant)
+    problems = []
+    for group in by_restaurant(items):
+        problems += restaurant_problems(user, group[0].dish.restaurant)
     for item in items:
         problems += [f"{p} ({item.dish.name})" for p in dish_problems(item.dish, user.diet, user.allergens)]
     return problems
 
 
 def cart_out(user: User, items: list[CartItem]) -> CartOut:
-    restaurant = items[0].dish.restaurant if items else None
+    groups = by_restaurant(items)
+    restaurants = [group[0].dish.restaurant for group in groups]
     lines = [
         LineItem(dish_id=i.dish_id, name=i.dish.name, quantity=i.quantity,
-                 unit_price=i.dish.price, line_total=i.dish.price * i.quantity)
-        for i in items
+                 unit_price=i.dish.price, line_total=i.dish.price * i.quantity,
+                 restaurant_id=i.dish.restaurant_id, restaurant_name=i.dish.restaurant.name)
+        for group in groups for i in group
     ]
     return CartOut(
-        restaurant_id=restaurant.id if restaurant else None,
-        restaurant_name=restaurant.name if restaurant else None,
+        restaurant_id=restaurants[0].id if restaurants else None,
+        restaurant_name=" and ".join(r.name for r in restaurants) or None,
         items=lines,
         total=sum(line.line_total for line in lines),
-        # Dishes cook in parallel, so the slowest one decides.
-        eta_minutes=eta_minutes(user, restaurant, max(i.dish.prep_minutes for i in items)) if restaurant else None,
+        # Everything cooks in parallel, so the slowest dish and restaurant decide.
+        eta_minutes=max((eta_minutes(user, i.dish.restaurant, i.dish.prep_minutes) for i in items), default=None),
         problems=cart_problems(user, items) if items else [],
     )
 
@@ -99,13 +110,7 @@ def add(
     avoid = normalize_allergens(exclude_allergens or [])
     raise_first(restaurant_problems(user, dish.restaurant) + request_problems(dish, user, diet, avoid))
 
-    if items and items[0].dish.restaurant_id != dish.restaurant_id:
-        if not replace_cart:
-            raise ServiceError(
-                "DIFFERENT_RESTAURANT",
-                f"The cart already has items from {items[0].dish.restaurant.name}. Ask the user before replacing it, then retry with replace_cart=true.",
-                409,
-            )
+    if replace_cart:
         db.execute(delete(CartItem).where(CartItem.user_id == user.id))
         current = None
 
