@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import orders
+from . import orders, welcome
 from .agent import Turn
 from .db import SessionLocal
 from .errors import ServiceError
@@ -39,6 +39,7 @@ def event_stream(events: AsyncIterator[dict]) -> StreamingResponse:
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=1000)
+    spoken: bool = Field(default=False, description="The user is talking aloud, so answer like a waiter")
 
 
 class ChatMessage(BaseModel):
@@ -55,12 +56,31 @@ async def chat(body: ChatIn, request: Request, user_id: str = Depends(streaming_
     async def events():
         busy.add(user_id)
         try:
-            async for event in Turn(request.app, token, user_id, body.message).run():
+            async for event in Turn(request.app, token, user_id, body.message, body.spoken).run():
                 yield event
         finally:
             busy.discard(user_id)
 
     return event_stream(events())
+
+
+@router.post("/chat/welcome")
+def welcome_user(user_id: str = Depends(streaming_user_id)):
+    """Genie speaks first. Saved in the chat, so a "yes" to the greeting makes sense."""
+    if user_id in busy:
+        raise ServiceError("BUSY", "Genie is still answering your last message.", 409)
+    with SessionLocal() as db:
+        user = db.get(User, user_id)
+        hello = welcome.greeting(db, user)
+        conversation = db.get(Conversation, user_id) or Conversation(user_id=user_id, messages=[], limits={}, last_options="")
+        messages = conversation.messages
+        if messages and messages[-1]["content"].startswith("Good ") and messages[-1]["role"] == "assistant":
+            messages = messages[:-1]  # Greeted before, but nothing was said since.
+        conversation.messages = [*messages, {"role": "assistant", "content": hello["text"]}]
+        conversation.pending_confirmation_id = None  # A yes now answers the greeting, not an old preview.
+        db.add(conversation)
+        db.commit()
+    return hello
 
 
 @router.get("/chat", response_model=list[ChatMessage])

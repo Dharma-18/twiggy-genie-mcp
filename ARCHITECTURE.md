@@ -26,6 +26,7 @@ Everything runs in one FastAPI process. REST and MCP are thin layers over the sa
 | `agent.py` | Genie: one chat turn, from message to tool calls to reply |
 | `understand.py` | Detects a clear yes and stated limits, without a model |
 | `llm.py` | Streaming model client with a backup provider |
+| `welcome.py` | The greeting, and suggestions by city and mood |
 | `voice.py` | Turns a recording into text, with our dish names as a hint |
 | `chat.py` | Streaming chat and live order status |
 | `api.py` | REST endpoints and `/api/eval/token` |
@@ -87,14 +88,18 @@ The first two are the model's judgement, guided by the prompt. The last two are 
 
 The browser records until the speaker pauses, and Whisper turns it into text. Whisper gets our 46 dish names as a hint, which the browser's own speech recognition cannot use. The user sees the text for 2.5 seconds and can correct it before it is sent. Spoken orders then follow exactly the same path as typed ones, including the preview and the yes. Genie reads aloud a short summary only, and tapping the mic silences it.
 
-**Hands-free** splits the work, because the free Whisper key allows only 100 recordings a day per model:
+**The waiter.** Genie speaks first. Code writes the greeting (`welcome.py`), so it can only offer a dish that is open and safe for this user: a peanut allergy in Mumbai gets Pav Bhaji, not Vada Pav. It is saved in the chat, so "yes" to the greeting is understood, and it cancels any older preview, so that yes can never place an old order.
 
-1. The browser's own free recogniser listens for "Hey Genie".
-2. A recorder is always running, so the words right after the name are not cut off. Clips without the name are thrown away on the user's computer.
-3. Only a clip with the name goes to Whisper. If its daily limit is used up, the browser's own text is used.
-4. Genie replies aloud, then listens 12 seconds for an answer without the name.
+After that the microphone stays open and takes turns:
 
-Listening pauses while Genie speaks, so it never answers itself. That also means you cut in by tapping, not by talking. A louder threshold than the mic button's makes it skip quiet voices across the room, but it cannot separate two people speaking close by. The preview and the yes are what protect against a misheard order.
+1. A recorder is always running, so the first words are not cut off. A clip ends after 1.4 seconds of quiet.
+2. Whisper turns the clip into text. If its daily limit is used up, the browser's own text is used.
+3. Genie answers aloud in one or two sentences, and then listens again.
+4. After 25 seconds of silence Genie rests. Clips are then thrown away on the user's computer until the browser's free recogniser hears "Hey Genie". The free Whisper key allows only 100 recordings a day per model, so it cannot listen for the name.
+
+Listening pauses while Genie speaks, so it never answers itself. That also means you cut in by tapping, not by talking. A louder threshold than the mic button's skips quiet voices across the room, but it cannot separate two people speaking close by. The preview and the yes are what protect against a misheard order.
+
+**Suggestions** come from a small list of city favourites and a list of mood words. The model gets dish names only and must still search, so prices always come from a tool. There is no data on what is viral or trending, so Genie is told to say so if asked.
 
 ## Guardrails
 

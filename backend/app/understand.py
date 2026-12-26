@@ -28,6 +28,7 @@ def is_clear_yes(message: str) -> bool:
 VAGUE_WORDS = {
     "a", "an", "any", "anything", "am", "delicious", "dish", "eat", "food", "for", "get", "give", "good", "great", "hungry", "i", "im",
     "hey", "genie", "just", "let", "lets", "like", "m", "me", "meal", "nice", "of", "order", "please", "s", "some", "something", "surprise", "tasty", "to", "us", "want", "yummy",
+    "breakfast", "brunch", "lunch", "dinner", "snack", "snacks", "supper",  # A time of day, not a taste.
     "kuch", "accha", "acha", "khana", "chahiye", "mujhe", "bhook", "lagi", "hai",  # Hindi
 }
 
@@ -67,6 +68,8 @@ WORD = re.compile(rf"\b({STATED_ALLERGENS})s?\b")
 DIET = re.compile(r"\b(?:i am|i'm|im|i’m|we are|we're)\s+(?:a\s+)?(?:pure\s+|strictly\s+|strict\s+)?(vegetarian|veg|jain|eggetarian)\b")
 MAX_TOTAL = re.compile(r"\b(?:under|below|less than|within|max|maximum|up ?to|budget(?: is| of)?)\s*(?:₹|rs\.?|inr)?\s*(\d{2,5})\b(?!\s*(?:min|km|%))")
 
+MAX_MINUTES = re.compile(r"\b(?:in|within|under|less than|max|maximum)\s+(\d{2,3})\s*(?:min|mins|minutes)\b")
+
 
 def stated_limits(message: str, previous: dict) -> dict:
     """Add this message's limits to earlier ones. Allergens only ever accumulate."""
@@ -77,8 +80,10 @@ def stated_limits(message: str, previous: dict) -> dict:
         avoid |= set(normalize_allergens(WORD.findall(phrases)))
     diet = DIET.search(text)
     max_total = MAX_TOTAL.search(text)
+    max_minutes = MAX_MINUTES.search(text)
     return {
         "avoid": sorted(avoid),
         "diet": {"vegetarian": "veg"}.get(diet[1], diet[1]) if diet else previous.get("diet"),
         "max_total": int(max_total[1]) if max_total else previous.get("max_total"),
+        "max_minutes": int(max_minutes[1]) if max_minutes else previous.get("max_minutes"),
     }

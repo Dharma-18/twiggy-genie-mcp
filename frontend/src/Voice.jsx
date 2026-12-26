@@ -1,4 +1,4 @@
-import { Ear, LoaderCircle, Mic, Square } from 'lucide-react'
+import { LoaderCircle, Mic, Square } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api } from './api.js'
 
@@ -121,16 +121,19 @@ function watchVolume(mic, onDone) {
   }
 }
 
-// ---------- Hands-free: "Hey Genie" ----------
-// The browser's free recogniser listens for the name. Only what follows goes to
-// Whisper, which is more accurate but allows few recordings a day.
+// ---------- Talking with Genie ----------
+// The microphone stays open, like talking to a waiter. After a long silence Genie
+// rests, and the browser's free recogniser waits for "Hey Genie". Only speech meant
+// for Genie goes to Whisper, which is more accurate but allows few recordings a day.
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
-// Phones cannot record and recognise at the same time, so they keep the mic button only.
-export const canHandsFree = Boolean(Recognition && window.MediaRecorder && navigator.mediaDevices) && !/Android|iPhone|iPad/.test(navigator.userAgent)
-const ANSWER_MS = 12000 // After Genie replies, you can answer this long without the name.
+export const canTalk = Boolean(window.MediaRecorder && navigator.mediaDevices && window.speechSynthesis)
+// Phones cannot record and recognise at the same time. There you tap Genie after a rest.
+export const hearsName = Boolean(Recognition) && !/Android|iPhone|iPad/.test(navigator.userAgent)
+const NO_EARS = { start() {}, abort() {} }
+const ANSWER_MS = 25000 // This long without a word, and Genie rests.
 const NAME = /(?:\b(?:hey|hi|hello|ok|okay)\W+(?:genie|jeanie|jeannie|jini|jinni|gini|ginny|jenny)|\bgenie)\b[\s,.!?]*/i
-const GOODBYE = /^(?:stop|bye|goodbye|that'?s all|no,? thanks|no,? thank you|thanks|thank you)\W*$/i
+const GOODBYE = /^(?:stop|stop listening|bye|bye bye|goodbye)\W*$/i
 
 // "Hey Genie, a dosa please" gives "a dosa please". Null if the name was not said.
 export function afterName(text) {
@@ -138,8 +141,8 @@ export function afterName(text) {
   return found && text.slice(found.index + found[0].length).trim()
 }
 
-// status is off, waiting (for the name), answer (just speak), working or replying.
-export function useHandsFree({ paused, onText, onProblem }) {
+// status is off, answer (just speak), working, replying or waiting (resting until called).
+export function useConversation({ paused, onText, onProblem }) {
   const [status, setStatus] = useState('off')
   const latest = useRef({})
   const session = useRef(null)
@@ -148,8 +151,8 @@ export function useHandsFree({ paused, onText, onProblem }) {
   })
   useEffect(() => () => session.current?.end(), [])
 
-  async function toggle() {
-    if (session.current) return session.current.end()
+  async function start() {
+    if (session.current) return
     try {
       const mic = await openMic()
       session.current = startSession(mic, latest, setStatus, () => { session.current = null })
@@ -158,7 +161,7 @@ export function useHandsFree({ paused, onText, onProblem }) {
     }
   }
 
-  return { on: status !== 'off', status, toggle, listenNow: () => session.current?.answer() }
+  return { on: status !== 'off', status, start, stop: () => session.current?.end(), listenNow: () => session.current?.answer() }
 }
 
 function startSession(mic, latest, setStatus, onEnd) {
@@ -191,7 +194,7 @@ function startSession(mic, latest, setStatus, onEnd) {
     return clip
   }
 
-  const ears = new Recognition()
+  const ears = hearsName ? new Recognition() : NO_EARS
   ears.lang = 'en-IN'
   ears.continuous = true
   ears.interimResults = true
@@ -205,7 +208,7 @@ function startSession(mic, latest, setStatus, onEnd) {
     if (previous && Date.now() - previous.at < 3000) understand(previous.clip) // The sentence was already over.
   }
   ears.onerror = (event) => {
-    if (!['no-speech', 'aborted'].includes(event.error)) end('This browser cannot listen for “Hey Genie”. Please use the mic button.')
+    if (!['no-speech', 'aborted'].includes(event.error)) end('Your browser stopped listening. Tap Talk to Genie to try again.')
   }
   ears.onend = () => { heardFrom = null; setTimeout(listen, 300) } // It stops by itself every minute or so.
   function listen() {
@@ -305,22 +308,19 @@ function startSession(mic, latest, setStatus, onEnd) {
     onEnd()
     if (problem) latest.current.onProblem(problem)
   }
-  const onHide = () => document.hidden && end('Hands-free turned off because you left the page.')
+  const onHide = () => document.hidden && end('Genie stopped listening because you left the page.')
   document.addEventListener('visibilitychange', onHide)
 
   newClip()
-  wait()
+  answer()
   listen()
   return { end: () => end(), answer }
 }
 
-export function HandsFreeButton({ handsFree }) {
-  return (
-    <button type="button" className={`icon ${handsFree.on ? 'listening' : ''}`} aria-pressed={handsFree.on} aria-label="Hands-free: say Hey Genie" title="Hands-free: say Hey Genie" onClick={handsFree.toggle}><Ear size={18} /></button>
-  )
-}
-
 // ---------- Speech out ----------
+
+// Models sometimes copy our internal codes, like (D0769), into a reply.
+export const withoutIds = (text) => text.replace(/ ?\([DR]\d{3,4}\)/g, '')
 
 // Say the point, not the whole message. The details are on the screen.
 export function shortSpeech({ reply, preview }) {
@@ -330,22 +330,35 @@ export function shortSpeech({ reply, preview }) {
     const more = items.length > 3 ? ` and ${items.length - 3} more` : ''
     return `${names}${more}. ${total} rupees, about ${eta_minutes} minutes. Shall I order it?`
   }
-  const plain = reply.replace(/\*|⚠️/g, '').replace(/₹\s?([\d,]+)/g, '$1 rupees')
+  const plain = withoutIds(reply).replace(/\*|⚠️/g, '').replace(/₹\s?([\d,]+)/g, '$1 rupees')
   const sentences = plain.split(/\n+|(?<=[.!?])\s+/).map((s) => s.replace(/^\s*[-•]\s*/, '').trim()).filter(Boolean)
   let short = sentences.shift() || ''
   while (sentences.length && short.length + sentences[0].length < 160) short += `${/[.!?:]$/.test(short) ? '' : '.'} ${sentences.shift()}`
   return short
 }
 
+// Fills the silence while Genie looks things up.
+export function sayOneMoment() {
+  const words = ['Sure, one moment.', 'Okay, let me check.', 'Let me see.']
+  speak(words[Math.floor(Math.random() * words.length)], () => {})
+}
+
+let current = null // The sentence being spoken now.
+
 export function speak(text, onChange) {
   const speech = new SpeechSynthesisUtterance(text)
   speech.lang = 'en-IN'
-  speech.rate = 1.1
-  const done = () => { clearTimeout(limit); onChange(false) }
+  speech.voice = window.speechSynthesis.getVoices().find((v) => v.lang.replace('_', '-') === 'en-IN') || null
+  speech.rate = 1.05
+  const done = () => {
+    clearTimeout(limit)
+    if (current === speech) onChange(false) // Not if a newer sentence has replaced this one.
+  }
   const limit = setTimeout(done, 20000) // Some browsers forget to say when they finish.
-  speech.onstart = () => onChange(true)
   speech.onend = speech.onerror = done
   window.speechSynthesis.cancel()
+  current = speech
+  onChange(true) // At once: the voice can take a moment to start, and the mic must already be off.
   window.speechSynthesis.speak(speech)
 }
 

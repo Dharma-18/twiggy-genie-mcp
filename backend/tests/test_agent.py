@@ -261,3 +261,14 @@ def test_backup_provider_takes_over(monkeypatch):
     model.providers = []
     with pytest.raises(LLMUnavailable):
         asyncio.run(collect())
+
+
+def test_time_limit_is_remembered_and_warned_about(chat):
+    c = chat(budget=None)
+    c.say("something spicy in 30 minutes under 300", [("search_restaurants", {"min_spice": 3})], "Here are some.")
+    c.say("what else?", [("search_restaurants", {"max_eta_minutes": 90})], "These.")
+    dishes = [d for r in c.tools()[0]["data"]["restaurants"] for d in r["matching_dishes"]]
+    assert dishes and all(d["eta_minutes"] <= 30 and d["price"] <= 300 for d in dishes)
+    text = c.say("the first dosa", ADD, PREVIEW)  # 343 rupees and 38 minutes.
+    warnings = next(e["warnings"] for e in c.events if e["type"] == "limit_warnings")
+    assert len(warnings) == 2 and all(w in text for w in warnings)

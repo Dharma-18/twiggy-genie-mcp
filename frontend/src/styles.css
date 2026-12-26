@@ -92,6 +92,14 @@ aside { background: var(--card); border-left: 1px solid var(--line); padding: 1.
 .tile { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); flex: none; }
 .notice { margin: .7rem 1.2rem 0; }
 
+/* Waiter */
+.waiter { display: grid; grid-template-columns: auto 1fr auto; gap: .9rem; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: .7rem 1rem; }
+.avatar { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--brand-soft); } .avatar img { width: 34px; }
+.avatar.answer { box-shadow: 0 0 0 3px var(--green); animation: ring 1.6s infinite; } .avatar.speaking { box-shadow: 0 0 0 3px var(--brand); animation: talk .5s infinite alternate; } .avatar.replying, .avatar.working { animation: pulse 1s infinite; } .avatar.waiting { opacity: .55; }
+@keyframes ring { 50% { box-shadow: 0 0 0 9px #12703a33; } } @keyframes talk { to { scale: 1.07; } }
+.greeting { display: grid; gap: .9rem; justify-items: center; text-align: center; font-size: 1.1rem; } .greeting .avatar { width: 84px; height: 84px; } .greeting img { width: 52px; }
+.why { font-size: .75rem; font-weight: 700; color: var(--brand); } .view-tabs { grid-auto-flow: column; gap: .7rem; align-items: center; } .talk { white-space: nowrap; }
+
 /* Guide */
 .guide { display: grid; gap: .9rem; justify-items: start; min-height: 170px; align-content: start; } .guide .bubble { justify-self: end; font-size: .9rem; }
 .dots { display: flex; gap: .4rem; justify-content: center; } .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); } .dots .on { background: var(--brand); }

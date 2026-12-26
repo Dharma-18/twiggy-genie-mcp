@@ -14,6 +14,9 @@ const STATUS_NEWS = {
   OUT_FOR_DELIVERY: 'has sent your order out for delivery',
   DELIVERED: 'order delivered. Enjoy your meal!',
 }
+// Remembered, so someone who orders by hand is not greeted again.
+const MANUAL = 'twiggy-order-myself'
+const manual = () => localStorage.getItem(MANUAL) === 'yes'
 const ACTIVE = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY']
 
 export default function Home({ profile, onProfile, onLogOut }) {
@@ -24,7 +27,8 @@ export default function Home({ profile, onProfile, onLogOut }) {
   const [view, setView] = useState('browse')
   const [tab, setTab] = useState('cart')
   const [busy, setBusy] = useState(false)
-  const [dialog, setDialog] = useState(() => (guideSeen() ? null : 'guide')) // guide, profile, address or connect
+  const [welcome, setWelcome] = useState(null) // Genie's greeting, until the visitor answers it.
+  const [dialog, setDialog] = useState(() => (guideSeen() || !manual() ? null : 'guide')) // guide, profile, address or connect
   const [panelOpen, setPanelOpen] = useState(false) // Only matters on phones.
   const [notice, setNotice] = useState('')
   const streams = useRef(new Map()) // Order id -> live status stream
@@ -49,7 +53,14 @@ export default function Home({ profile, onProfile, onLogOut }) {
   }, [])
 
   useEffect(() => {
-    api('GET', '/chat').then(setMessages).catch(() => {})
+    api('GET', '/chat').then(async (history) => {
+      setMessages(history)
+      if (manual()) return
+      const hello = await api('POST', '/chat/welcome')
+      const old = /^Good (morning|afternoon|evening)/.test(history.at(-1)?.content) ? history.slice(0, -1) : history
+      setMessages([...old, { role: 'assistant', content: hello.text, dishes: hello.dishes }])
+      setWelcome(hello)
+    }).catch(() => {})
     api('GET', '/cart').then(setCart).catch(() => {})
     api('GET', '/orders').then((all) => {
       setOrders(all)
@@ -77,14 +88,14 @@ export default function Home({ profile, onProfile, onLogOut }) {
     }
   }
 
-  async function say(text) {
+  async function say(text, spoken = false) {
     if (busy || !text.trim()) return
     setBusy(true)
     setMessages((all) => [...all, { role: 'user', content: text }, { role: 'assistant', content: '', tools: [], live: true }])
     let reply = ''
     let preview
     try {
-      await stream('POST', '/chat', { message: text }, (event) => {
+      await stream('POST', '/chat', { message: text, spoken }, (event) => {
         if (event.type === 'text') {
           reply += event.delta
           // The preview card already shows this text's content.
@@ -97,6 +108,8 @@ export default function Home({ profile, onProfile, onLogOut }) {
           updateLast((m) => ({ ...m, tools: m.tools.map((t) => (t.id === event.id ? { ...t, ...event } : t)) }))
         } else if (event.type === 'ask') {
           updateLast((m) => ({ ...m, options: event.options }))
+        } else if (event.type === 'limit_warnings') {
+          updateLast((m) => ({ ...m, limitWarnings: event.warnings }))
         } else if (event.type === 'need_address') {
           setDialog('address')
         } else if (event.type === 'done') {
@@ -137,6 +150,13 @@ export default function Home({ profile, onProfile, onLogOut }) {
     }
   }
 
+  function orderMyself() {
+    localStorage.setItem(MANUAL, 'yes')
+    setWelcome(null)
+    if (welcome) setView('browse')
+    if (!guideSeen()) setDialog('guide')
+  }
+
   async function newChat() {
     await api('DELETE', '/chat').catch(() => {})
     setMessages([])
@@ -163,7 +183,7 @@ export default function Home({ profile, onProfile, onLogOut }) {
           <button className="phone-only" onClick={() => setPanelOpen(!panelOpen)} aria-label="Cart and orders"><ShoppingCart size={16} /> {count}</button>
         </nav>
       </header>
-      <Chat messages={messages} busy={busy} say={say} cart={cart} changeCart={changeCart} hasOrders={orders.length > 0} view={view} setView={setView} notice={notice}>
+      <Chat messages={messages} busy={busy} say={say} cart={cart} changeCart={changeCart} hasOrders={orders.length > 0} view={view} setView={setView} notice={notice} welcome={welcome} onManual={orderMyself} onWelcomed={() => { localStorage.removeItem(MANUAL); setWelcome(null) }}>
         <Browse profile={profile} cart={cart} changeCart={changeCart} onEditProfile={() => setDialog('profile')} />
       </Chat>
       <SidePanel

@@ -5,7 +5,7 @@ import { Dialog } from './Dialogs.jsx'
 const STEPS = [
   { Icon: MapPin, title: 'Food near you', text: 'Open restaurants in your city, nearest first. Dishes that break your diet or allergies are hidden. Tap Add to put one in your cart.' },
   { Icon: MessageCircle, title: 'Or just ask Genie', text: 'Type what you feel like and Genie finds it and fills your cart.', example: 'Something spicy under ₹300 in 30 minutes' },
-  { Icon: Mic, title: 'Order by voice', text: 'Tap the mic and speak. You see the text first, so you can correct it before it is sent. On a computer, the ear button turns on hands-free: then just say “Hey Genie”.', example: 'Hey Genie, let’s order something' },
+  { Icon: Mic, title: 'Talk to your waiter', text: 'Talk to Genie starts a spoken conversation, from choosing food to placing the order. Or tap the mic to say just one thing.', example: 'I had a long day. What do you suggest?' },
   { Icon: ShoppingCart, title: 'Nothing is ordered without your yes', text: 'Genie always shows the dishes, total and address first. You can mix restaurants in one cart. Above ₹2,000 or your own budget, it asks twice.' },
   { Icon: ListChecks, title: 'Follow your order', text: 'Orders shows each step live. You can cancel until the restaurant starts preparing, and order the same again with one tap.' },
 ]

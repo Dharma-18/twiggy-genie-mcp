@@ -19,7 +19,8 @@ Order food from any AI assistant over MCP. Twiggy is a food delivery backend in 
 | G3 Live order tracking in the chat | Done, over server-sent events |
 | Bonus: Hinglish | Done |
 | Bonus: voice in and out | Done. Tested in a browser with a recorded voice as the microphone |
-| Hands-free "Hey Genie" | Done for Chrome and Edge on a computer. Everything after the name is tested with recorded speech; hearing the name itself relies on the browser's recogniser |
+| Genie as a spoken waiter | Done: greets you, suggests, takes the order, asks for a yes and announces its progress. Tested in a browser with recorded speech |
+| Suggestions by city and mood | Done, always dishes that are open and safe for the user |
 | Guide for new users | Done: five steps with Next and Skip, reopened with Help |
 | Bonus: suggestions by time of day | Done |
 | Bonus: group orders | Not built |
@@ -28,7 +29,9 @@ Order food from any AI assistant over MCP. Twiggy is a food delivery backend in 
 
 Open the web app and choose **Try it without an account**. That logs you in as a vegetarian in Bengaluru with a peanut allergy. Or sign up with any email; none are sent. Sign up asks only for a name, email, password, city, diet and allergies. The address is asked at the first order, and a budget can be set in the profile.
 
-**Food near you** lists the open restaurants in your city, showing only dishes that fit your diet and allergies. **Chat with Genie** orders by text or voice. To speak, tap the mic, talk, and stop: the text appears for a moment so you can correct it, then sends itself. Tapping the mic also silences Genie if it is reading aloud. On a computer, the ear button turns on hands-free: say "Hey Genie, order a masala dosa", then answer without the name.
+**Genie greets you** and asks what you would like. Choose **Talk to Genie** to order by voice from start to finish, like with a waiter, or **I'll order myself** to browse, tap and type. You can switch at any time, and your choice is remembered. After a long silence Genie rests; say "Hey Genie" on a computer, or tap it.
+
+**Food** lists the open restaurants in your city, showing only dishes that fit your diet and allergies. **Chat** takes typed orders, and the mic there is for saying just one thing. You always see what was heard and can correct it.
 
 ## Get a test token
 
@@ -121,11 +124,11 @@ Results of the last full run, 26 Dec 2026, on a local server with free model key
 | Measure | Result |
 |---|---|
 | Intents run | 40 of 40 |
-| Task success | 40/40 |
+| Task success | 39/40 |
 | Constraint violations | 0 |
-| Average tool calls | 2.0 |
-| Latency of the first reply | median 18.7 s, slowest 50.5 s. Slow model connections that evening: run 5 had a median of 7.8 s |
-| Cost per intent at list price | $0.00149, from the 27 intents answered by a single Gemini model |
+| Average tool calls | 1.8 |
+| Latency of the first reply | median 8.4 s, slowest 63.2 s. Slow replies come from free models timing out and switching to a backup |
+| Cost per intent at list price | $0.00150, from the 35 intents answered by a single Gemini model |
 | Models | gemini-3.5-flash-lite, with gemini-3.1-flash-lite and gpt-oss-120b as backups |
 
 How to read this:
@@ -143,7 +146,10 @@ How to read this:
 | 3 | 40 of 40 | |
 | 4 | 38 of 40, after adding carts with several restaurants | The smallest backup model, gpt-oss-20b, invented dishes. It was replaced. Another backup added food without a preview, so code now shows the preview if the model forgets. Gemini also refused chats that began on another company's model, which is fixed |
 | 5 | 38 of 40 | Both misses were "make it two" with an empty cart. Genie asked "What would you like to order two of?" in plain text, but the grader only accepted its question tool. The grader now accepts a plain question if Genie did nothing else |
-| 6 | 40 of 40 | |
+| 6 and 7 | 40 of 40 | |
+| 8 | 39 of 40, after fixing what a browser test of the live site found | Not fixed: for egg fried rice with an egg allergy, Genie named the allergy but suggested "Chicken Fried Rice", which is not on the menu. Nothing was added, and code refuses dishes that do not exist |
+
+That browser test found three things the 40 intents do not cover: "order me dinner" got a dish instead of a question, a swap lost the quantity and the "in 30 minutes" limit, and the web page hid the warning about a price limit said in chat. All three are fixed.
 
 After run 5, repeating "something nice" 12 times showed Genie listing dishes instead of asking in 2 of them. Code now allows only a question for requests that vague.
 
@@ -158,7 +164,7 @@ Some intents name a dish nobody in that city sells, such as chicken biryani in D
 - **A cart can mix restaurants.** One yes places one order per restaurant. The budget and ₹2,000 checks use the whole cart, so splitting an order cannot avoid them.
 - **Budget** is optional. It only decides when Genie asks a second time.
 - **Distances** use your exact position if you chose "Use my current location", and otherwise the city centre.
-- **Outside services:** while hands-free is on, your browser's own speech service (Google in Chrome, Microsoft in Edge) listens for the name. It is off by default and stops when you leave the page. Voice recordings go to Groq to become text and are not stored by Twiggy. The location button sends your position to OpenStreetMap to look up the street.
+- **Outside services:** while you talk to Genie, your browser's own speech service (Google in Chrome, Microsoft in Edge) also listens, so that "Hey Genie" works. The microphone is off until you choose to talk, and stops when you leave the page. Voice recordings go to Groq to become text and are not stored by Twiggy. The location button sends your position to OpenStreetMap to look up the street.
 - **Delivery** is only within the user's city.
 - **The order simulator** is compressed: a full delivery takes 4 minutes. Orders can be cancelled for the first 90 seconds.
 
@@ -167,6 +173,6 @@ Some intents name a dish nobody in that city sells, such as chicken biryani in D
 | Date | Tool | Used for |
 |---|---|---|
 | 24 Dec 2026 | Claude Code (Claude Opus 5.6) | Dataset analysis, stack choice, and writing the backend, MCP server, Genie agent, web app, evals, tests and docs |
-| 26 Dec 2026 | Claude Code (Claude Opus 5.6) | Shorter sign up, guide for new users, hands-free mode |
+| 26 Dec 2026 | Claude Code (Claude Opus 5.6) | Shorter sign up, guide for new users, Genie as a spoken waiter |
 | 25 Dec 2026 | Claude Code (Claude Opus 5.6) | Nearby food screen, address form, voice input with Whisper, carts with several restaurants |
 | 24 Dec 2026 | Google Stitch | Screen designs the web app is based on |

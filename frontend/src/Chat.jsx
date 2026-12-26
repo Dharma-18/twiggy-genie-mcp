@@ -1,7 +1,8 @@
 import { ArrowUp, Bell, ChevronRight, Mic, ShieldAlert, Terminal, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { DishRow } from './Browse.jsx'
-import { canHandsFree, HandsFreeButton, shortSpeech, speak, stopSpeaking, useHandsFree, VoiceButton } from './Voice.jsx'
+import { canTalk, sayOneMoment, withoutIds, shortSpeech, speak, stopSpeaking, useConversation, VoiceButton } from './Voice.jsx'
+import { WaiterBar, WelcomeDialog } from './Waiter.jsx'
 
 // Bonus: suggestions change with the time of day.
 function suggestions(hasOrders) {
@@ -14,24 +15,19 @@ function suggestions(hasOrders) {
   return [...(hasOrders ? ['Order my usual'] : []), ...byTime, 'Kuch spicy, ₹300 ke andar']
 }
 
-const HANDS_FREE_NOTES = {
-  waiting: 'Say “Hey Genie, …” and your order. Your browser is listening for the name.',
-  answer: 'Your turn. Just speak.',
-  working: 'Writing down what you said…',
-  replying: 'Genie is thinking…',
-}
 const CORRECT_MS = 2500 // Time to fix a misheard word before it is sent.
 
-export default function Chat({ messages, busy, say, cart, changeCart, hasOrders, view, setView, notice, children }) {
+export default function Chat({ messages, busy, say, cart, changeCart, hasOrders, view, setView, notice, welcome, onWelcomed, onManual, children }) {
   const [text, setText] = useState('')
   const [spoken, setSpoken] = useState(false) // The text came from the mic and will send itself.
   const [problem, setProblem] = useState('')
   const [readAloud, setReadAloud] = useState(false)
   const [speaking, setSpeaking] = useState(false)
   const end = useRef(null)
+  const greeted = useRef(false)
   const input = useRef(null)
   const last = messages.at(-1)
-  const handsFree = useHandsFree({
+  const waiter = useConversation({
     paused: busy || speaking || spoken,
     onText: (heard) => { setProblem(''); setText(heard); setSpoken(true) },
     onProblem: setProblem,
@@ -43,14 +39,42 @@ export default function Chat({ messages, busy, say, cart, changeCart, hasOrders,
 
   useEffect(() => stopSpeaking, []) // Quiet after logging out.
 
+  // Genie speaks first. Browsers allow sound once the visitor has clicked something, such as Log in.
+  useEffect(() => {
+    if (!welcome || !canTalk || !navigator.userActivation?.hasBeenActive) return
+    greeted.current = true
+    speak(welcome.text, setSpeaking)
+  }, [welcome])
+
+  // Read out news about the order, unless a conversation is going on.
+  useEffect(() => {
+    if (last?.role === 'news' && ['answer', 'waiting'].includes(waiter.status) && !speaking) speak(last.content, setSpeaking)
+  }, [last]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  function talk() {
+    if (!greeted.current) speak(welcome?.text || "I'm Genie. What would you like to eat?", setSpeaking) // No sound was allowed before this click.
+    greeted.current = true
+    waiter.start()
+    onWelcomed()
+    setView('chat')
+  }
+
+  function orderMyself() {
+    stopSpeaking()
+    setSpeaking(false)
+    waiter.stop()
+    onManual()
+  }
+
   async function send(message) {
     setText('')
     setSpoken(false)
     setProblem('')
     stopSpeaking()
     setView('chat')
-    const answer = await say(message)
-    if ((readAloud || handsFree.on) && answer?.reply) speak(shortSpeech(answer), setSpeaking)
+    if (waiter.on) sayOneMoment()
+    const answer = await say(message, waiter.on)
+    if ((readAloud || waiter.on) && answer?.reply) speak(shortSpeech(answer), setSpeaking)
   }
 
   // Spoken text waits a moment for corrections, and for Genie to finish the last request.
@@ -67,11 +91,13 @@ export default function Chat({ messages, busy, say, cart, changeCart, hasOrders,
 
   return (
     <main className="chat">
+      {welcome && canTalk && <WelcomeDialog welcome={welcome} onTalk={talk} onManual={orderMyself} />}
       <div className="view-tabs">
         <div className="tabs">
-          <button className={view === 'browse' ? 'on' : ''} onClick={() => setView('browse')}>Food near you</button>
-          <button className={view === 'chat' ? 'on' : ''} onClick={() => setView('chat')}>Chat with Genie</button>
+          <button className={view === 'browse' ? 'on' : ''} onClick={() => setView('browse')}>Food</button>
+          <button className={view === 'chat' ? 'on' : ''} onClick={() => setView('chat')}>Chat</button>
         </div>
+        {canTalk && !waiter.on && <button className="primary talk" onClick={talk}><Mic size={16} /> Talk to Genie</button>}
       </div>
       <div className="messages">
         {notice && <p className="error phone-only notice" role="alert">{notice}</p>}
@@ -89,28 +115,28 @@ export default function Chat({ messages, busy, say, cart, changeCart, hasOrders,
         )}
       </div>
       <form className="composer column" onSubmit={(e) => { e.preventDefault(); if (!busy && text.trim()) send(text) }}>
-        {spoken ? (
+        {waiter.on ? (
+          <WaiterBar
+            state={spoken && !busy ? 'heard' : busy ? 'replying' : speaking ? 'speaking' : waiter.status === 'replying' ? 'answer' : waiter.status} problem={problem}
+            onTap={() => { stopSpeaking(); setSpeaking(false); setSpoken(false); waiter.listenNow() }} onManual={orderMyself}
+          />
+        ) : spoken ? (
           <p className="voice-note" role="status"><span>I heard this. {busy ? "I'll send it when Genie is done." : 'Sending in a moment…'}</span> <button type="button" className="chip" onClick={edit}>Correct it</button></p>
         ) : speaking ? (
           <p className="voice-note" role="status"><span>Genie is speaking. Tap the mic to cut in.</span> <button type="button" className="chip" onClick={stopSpeaking}>Stop</button></p>
-        ) : handsFree.on ? (
-          <p className="voice-note" role="status"><span>{HANDS_FREE_NOTES[busy ? 'replying' : handsFree.status]}</span> <button type="button" className="chip" onClick={handsFree.toggle}>Turn off</button></p>
         ) : problem ? <p className="voice-note red" role="alert">{problem}</p>
         : !busy && !(view === 'chat' && (last?.awaiting || last?.options?.length)) && (
           <div className="chips">{suggestions(hasOrders).map((s) => <button type="button" key={s} className="chip" onClick={() => send(s)}>{s}</button>)}</div>
         )}
         <div className="inputbar">
           <input ref={input} aria-label="Message Genie" placeholder="Ask Genie to order, swap or track something…" maxLength={1000} value={text} onFocus={() => setSpoken(false)} onChange={(e) => { setText(e.target.value); setSpoken(false) }} />
-          {handsFree.on ? (
-            <button type="button" className="icon" aria-label="Speak now" title="Speak now, without the name" onClick={() => { stopSpeaking(); setSpoken(false); handsFree.listenNow() }}><Mic size={18} /></button>
-          ) : (
+          {!waiter.on && (
             <VoiceButton
               onStart={() => { stopSpeaking(); setProblem(''); setSpoken(false); input.current.blur() }}
               onText={(heard) => { setText(heard); setSpoken(true) }} onProblem={setProblem}
             />
           )}
-          {canHandsFree && <HandsFreeButton handsFree={handsFree} />}
-          {'speechSynthesis' in window && (
+          {!waiter.on && 'speechSynthesis' in window && (
             <button type="button" className="icon" aria-pressed={readAloud} aria-label="Read replies aloud" title="Read replies aloud" onClick={() => { stopSpeaking(); setReadAloud(!readAloud) }}>{readAloud ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
           )}
           <button className="send" disabled={busy || !text.trim()} aria-label="Send"><ArrowUp size={18} /></button>
@@ -131,8 +157,9 @@ function Message({ message, isLast, send, cart, changeCart }) {
       {message.tools?.length > 0 && <Trace tools={message.tools} />}
       <Text text={message.content} />
       {message.live && !message.content && <p className="muted thinking">Genie is thinking…</p>}
+      {message.dishes?.map(({ dish, restaurant, why }) => <div key={dish.dish_id} className="card"><span className="why">{why}</span><DishRow dish={dish} place={restaurant} cart={cart} changeCart={changeCart} /></div>)}
       {!preview && <Dishes message={message} cart={cart} changeCart={changeCart} />}
-      {preview && <Preview preview={preview} active={isLast && message.awaiting} send={send} />}
+      {preview && <Preview preview={preview} limitWarnings={message.limitWarnings || []} active={isLast && message.awaiting} send={send} />}
       {!preview && isLast && message.awaiting && (
         <div className="chips"><button className="primary" onClick={() => send('yes')}>Yes, place it</button><button className="secondary" onClick={() => send('no, wait')}>No, wait</button></div>
       )}
@@ -144,7 +171,7 @@ function Message({ message, isLast, send, cart, changeCart }) {
 // Just enough Markdown for Genie: bold and bullet points. React escapes the rest.
 function Text({ text }) {
   const bold = (line) => line.split(/\*\*(.+?)\*\*/).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))
-  return text.split('\n').filter((line) => line.trim()).map((line, i) => {
+  return withoutIds(text).split('\n').filter((line) => line.trim()).map((line, i) => {
     const bullet = line.match(/^\s*[-*•]\s+(.*)/)
     return bullet ? <p key={i} className="bullet">{bold(bullet[1])}</p> : <p key={i}>{bold(line)}</p>
   })
@@ -181,7 +208,7 @@ function Dishes({ message, cart, changeCart }) {
   ))
 }
 
-function Preview({ preview, active, send }) {
+function Preview({ preview, limitWarnings, active, send }) {
   const [left, setLeft] = useState(() => new Date(preview.expires_at) - Date.now())
   useEffect(() => {
     if (!active) return
@@ -192,13 +219,14 @@ function Preview({ preview, active, send }) {
   const { cart } = preview
   const mixed = new Set(cart.items.map((i) => i.restaurant_id)).size > 1
   return (
-    <section className={`preview card ${preview.warnings.length ? 'warn' : ''}`}>
+    <section className={`preview card ${preview.warnings.length || limitWarnings.length ? 'warn' : ''}`}>
       <h3>Your order from {cart.restaurant_name}</h3>
       {cart.items.map((i) => <p key={i.dish_id} className="line"><span>{i.quantity} × {i.name}{mixed && <small className="muted"> from {i.restaurant_name}</small>}</span><span>₹{i.line_total}</span></p>)}
       <p className="line total"><span>Total</span><span>₹{cart.total}</span></p>
       <p className="muted small">About {cart.eta_minutes} minutes, to {preview.delivery_address}</p>
       {mixed && <p className="muted small">Each restaurant delivers separately, so this becomes {new Set(cart.items.map((i) => i.restaurant_id)).size} orders.</p>}
       {preview.warnings.map((w) => <p key={w} className="warning">⚠️ {w} I'll ask you once more after this.</p>)}
+      {limitWarnings.map((w) => <p key={w} className="warning">⚠️ {w}</p>)}
       {active && (
         <div className="chips">
           <button className="primary" onClick={() => send('yes')}>Yes, place order</button>

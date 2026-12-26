@@ -82,3 +82,14 @@ def test_signup_without_address_blocks_the_preview(client):
     assert client.put("/api/profile", headers=headers, json=profile | {"address": "x"}).status_code == 422
     client.put("/api/profile", headers=headers, json=profile | {"address": "Flat 2, 100 Feet Road, Bengaluru 560038"})
     assert client.post("/api/orders/preview", headers=headers).status_code == 200
+
+
+def test_browser_clients_and_security_headers(client):
+    ask = {"Origin": "https://inspector.example", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization,content-type,mcp-protocol-version"}
+    for path in ("/mcp", "/api/eval/token"):
+        reply = client.options(path, headers=ask)
+        assert reply.status_code == 200 and reply.headers["access-control-allow-origin"] == "*"
+    refused = client.post("/mcp", json={}, headers={"Origin": "https://inspector.example"})
+    assert refused.status_code == 401 and refused.headers["access-control-allow-origin"] == "*"
+    assert "access-control-allow-credentials" not in refused.headers
+    assert refused.headers["x-content-type-options"] == "nosniff" and "content-security-policy" in refused.headers

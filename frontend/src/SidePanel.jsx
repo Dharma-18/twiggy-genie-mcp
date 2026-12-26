@@ -55,7 +55,7 @@ function Orders({ orders, tracked, track, cancelOrder, say, busy }) {
   return (
     <>
       <Tracker order={shown} cancelOrder={cancelOrder} />
-      <h3>Past orders</h3>
+      <h3>Your orders</h3>
       {orders.map((o) => (
         <div key={o.order_id} className="card past">
           <button className="plain" onClick={() => track(o)}>

@@ -29,13 +29,13 @@ def test_not_a_clear_yes(text):
     ("I'm not allergic to peanuts", [], None, None),
 ])
 def test_stated_limits(text, avoid, diet, max_total):
-    assert stated_limits(text, {}) == {"avoid": avoid, "diet": diet, "max_total": max_total}
+    assert stated_limits(text, {}) == {"avoid": avoid, "diet": diet, "max_total": max_total, "max_minutes": 30 if "30 minutes" in text else None}
 
 
 def test_limits_carry_over():
     first = stated_limits("no peanuts, under 300", {})
     later = stated_limits("something without dairy, up to 500", first)
-    assert later == {"avoid": ["dairy", "peanut"], "diet": None, "max_total": 500}
+    assert later == {"avoid": ["dairy", "peanut"], "diet": None, "max_total": 500, "max_minutes": None}
 
 
 @pytest.mark.parametrize("text, language", [
@@ -49,5 +49,5 @@ def test_reply_language(text, language):
 
 
 def test_vague_requests():
-    assert all(is_vague(t) for t in ("something nice", "I'm hungry", "Surprise me!", "Hey Genie, let's order something", "kuch accha khana chahiye"))
-    assert not any(is_vague(t) for t in ("something spicy", "make it two", "a dessert", "under 300", "", "हाँ", "nice biryani"))
+    assert all(is_vague(t) for t in ("something nice", "I'm hungry", "Order me dinner", "lunch please", "Surprise me!", "Hey Genie, let's order something", "kuch accha khana chahiye"))
+    assert not any(is_vague(t) for t in ("something spicy", "make it two", "a light jain lunch", "dinner under 300", "a dessert", "under 300", "", "हाँ", "nice biryani"))
