@@ -59,9 +59,9 @@ export default function Login({ onToken }) {
               <button type="button" className={signup ? '' : 'on'} onClick={() => choose('login')}>Log in</button>
               <button type="button" className={signup ? 'on' : ''} onClick={() => choose('signup')}>Sign up</button>
             </div>
-            {signup && <label>Name<input required maxLength={80} autoComplete="name" value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} /></label>}
-            <label>Email<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-            <label>Password<input type="password" required minLength={signup ? 8 : 1} placeholder={signup ? 'At least 8 characters' : ''} autoComplete={signup ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+            {signup && <label>Name<input name="name" required maxLength={80} autoComplete="name" value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} /></label>}
+            <label>Email<input name="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+            <label>Password<input name="password" type="password" required minLength={signup ? 8 : 1} placeholder={signup ? 'At least 8 characters' : ''} autoComplete={signup ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
             {error && <p className="error" role="alert">{error}</p>}
             <button className="primary" disabled={busy}>{busy ? 'One moment…' : signup ? 'Next' : 'Log in'}</button>
             <button type="button" className="secondary" disabled={busy} onClick={demo}>Try it without an account</button>

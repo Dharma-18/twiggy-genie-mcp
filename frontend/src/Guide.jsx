@@ -10,17 +10,17 @@ const STEPS = [
   { Icon: ListChecks, title: 'Follow your order', text: 'Orders shows each step live. You can cancel until the restaurant starts preparing, and order the same again with one tap.' },
 ]
 
-const KEY = 'twiggy-guide-seen'
-export const guideSeen = () => localStorage.getItem(KEY) === 'yes'
+const key = (userId) => `twiggy-guide-seen:${userId}`
+export const guideSeen = (userId) => localStorage.getItem(key(userId)) === 'yes'
 
 // Shown once to new users. The Help button opens it again.
-export default function Guide({ onClose }) {
+export default function Guide({ userId, onClose }) {
   const [step, setStep] = useState(0)
   const { Icon, title, text, example } = STEPS[step]
   const isLast = step === STEPS.length - 1
 
   function finish() {
-    localStorage.setItem(KEY, 'yes')
+    localStorage.setItem(key(userId), 'yes')
     onClose()
   }
 

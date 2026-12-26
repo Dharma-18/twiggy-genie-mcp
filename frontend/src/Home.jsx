@@ -14,12 +14,12 @@ const STATUS_NEWS = {
   OUT_FOR_DELIVERY: 'has sent your order out for delivery',
   DELIVERED: 'order delivered. Enjoy your meal!',
 }
-// Remembered, so someone who orders by hand is not greeted again.
-const MANUAL = 'twiggy-order-myself'
-const manual = () => localStorage.getItem(MANUAL) === 'yes'
 const ACTIVE = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY']
 
 export default function Home({ profile, onProfile, onLogOut }) {
+  // Remembered per account, so someone who orders by hand is not greeted again.
+  const manualKey = `twiggy-order-myself:${profile.id}`
+  const [manualAtStart] = useState(() => localStorage.getItem(manualKey) === 'yes')
   const [messages, setMessages] = useState([])
   const [cart, setCart] = useState(null)
   const [orders, setOrders] = useState([])
@@ -28,12 +28,13 @@ export default function Home({ profile, onProfile, onLogOut }) {
   const [tab, setTab] = useState('cart')
   const [busy, setBusy] = useState(false)
   const [welcome, setWelcome] = useState(null) // Genie's greeting, until the visitor answers it.
-  const [dialog, setDialog] = useState(() => (guideSeen() || !manual() ? null : 'guide')) // guide, profile, address or connect
+  const [dialog, setDialog] = useState(() => (guideSeen(profile.id) || !manualAtStart ? null : 'guide')) // guide, profile, address or connect
   const [panelOpen, setPanelOpen] = useState(false) // Only matters on phones.
   const [notice, setNotice] = useState('')
   const streams = useRef(new Map()) // Order id -> live status stream
 
-  const updateLast = (change) => setMessages((all) => [...all.slice(0, -1), change(all.at(-1))])
+  // By id, not "the last message": order news can arrive in the middle of a reply.
+  const updateReply = (id, change) => setMessages((all) => all.map((m) => (m.id === id ? change(m) : m)))
 
   // Live order status, pushed by the server into the panel and the chat.
   const track = useCallback((order) => {
@@ -55,7 +56,7 @@ export default function Home({ profile, onProfile, onLogOut }) {
   useEffect(() => {
     api('GET', '/chat').then(async (history) => {
       setMessages(history)
-      if (manual()) return
+      if (manualAtStart) return
       const hello = await api('POST', '/chat/welcome')
       const old = /^Good (morning|afternoon|evening)/.test(history.at(-1)?.content) ? history.slice(0, -1) : history
       setMessages([...old, { role: 'assistant', content: hello.text, dishes: hello.dishes }])
@@ -71,7 +72,7 @@ export default function Home({ profile, onProfile, onLogOut }) {
       open.forEach((controller) => controller.abort())
       open.clear()
     }
-  }, [track])
+  }, [track, manualAtStart])
 
   function onToolEnd({ name, ok, data }) {
     if (!ok) return
@@ -91,7 +92,8 @@ export default function Home({ profile, onProfile, onLogOut }) {
   async function say(text, spoken = false) {
     if (busy || !text.trim()) return
     setBusy(true)
-    setMessages((all) => [...all, { role: 'user', content: text }, { role: 'assistant', content: '', tools: [], live: true }])
+    const id = crypto.randomUUID()
+    setMessages((all) => [...all, { role: 'user', content: text }, { id, role: 'assistant', content: '', tools: [], live: true }])
     let reply = ''
     let preview
     try {
@@ -99,27 +101,27 @@ export default function Home({ profile, onProfile, onLogOut }) {
         if (event.type === 'text') {
           reply += event.delta
           // The preview card already shows this text's content.
-          if (event.covered_by !== 'preview') updateLast((m) => ({ ...m, content: m.content + event.delta }))
+          if (event.covered_by !== 'preview') updateReply(id, (m) => ({ ...m, content: m.content + event.delta }))
         } else if (event.type === 'tool_start') {
-          updateLast((m) => ({ ...m, tools: [...m.tools, event] }))
+          updateReply(id, (m) => ({ ...m, tools: [...m.tools, event] }))
         } else if (event.type === 'tool_end') {
           onToolEnd(event)
           if (event.name === 'preview_order' && event.ok) preview = event.data
-          updateLast((m) => ({ ...m, tools: m.tools.map((t) => (t.id === event.id ? { ...t, ...event } : t)) }))
+          updateReply(id, (m) => ({ ...m, tools: m.tools.map((t) => (t.id === event.id ? { ...t, ...event } : t)) }))
         } else if (event.type === 'ask') {
-          updateLast((m) => ({ ...m, options: event.options }))
+          updateReply(id, (m) => ({ ...m, options: event.options }))
         } else if (event.type === 'limit_warnings') {
-          updateLast((m) => ({ ...m, limitWarnings: event.warnings }))
+          updateReply(id, (m) => ({ ...m, limitWarnings: event.warnings }))
         } else if (event.type === 'need_address') {
           setDialog('address')
         } else if (event.type === 'done') {
-          updateLast((m) => ({ ...m, live: false, awaiting: event.awaiting_confirmation }))
+          updateReply(id, (m) => ({ ...m, live: false, awaiting: event.awaiting_confirmation }))
         }
       })
     } catch (error) {
-      updateLast((m) => ({ ...m, live: false, content: m.content || error.message || 'Connection lost. Please try again.' }))
+      updateReply(id, (m) => ({ ...m, live: false, content: m.content || error.message || 'Connection lost. Please try again.' }))
     }
-    updateLast((m) => ({ ...m, live: false }))
+    updateReply(id, (m) => ({ ...m, live: false }))
     setBusy(false)
     return { reply, preview }
   }
@@ -151,10 +153,10 @@ export default function Home({ profile, onProfile, onLogOut }) {
   }
 
   function orderMyself() {
-    localStorage.setItem(MANUAL, 'yes')
+    localStorage.setItem(manualKey, 'yes')
     setWelcome(null)
     if (welcome) setView('browse')
-    if (!guideSeen()) setDialog('guide')
+    if (!guideSeen(profile.id)) setDialog('guide')
   }
 
   async function newChat() {
@@ -169,7 +171,7 @@ export default function Home({ profile, onProfile, onLogOut }) {
     <div className="app">
       <header>
         <h1><img src="/icon.svg" alt="" /> <span>Twiggy Genie</span></h1>
-        <button className="profile-pills" onClick={() => setDialog('profile')} aria-label="Edit your profile">
+        <button className="profile-pills" onClick={() => setDialog('profile')} title="Edit your profile">
           <span><MapPin size={12} /> {profile.city}</span>
           <span className="green">{DIETS[profile.diet]}</span>
           {profile.allergens.map((a) => <span key={a} className="green">No {allergenName(a).toLowerCase()}</span>)}
@@ -183,7 +185,7 @@ export default function Home({ profile, onProfile, onLogOut }) {
           <button className="phone-only" onClick={() => setPanelOpen(!panelOpen)} aria-label="Cart and orders"><ShoppingCart size={16} /> {count}</button>
         </nav>
       </header>
-      <Chat messages={messages} busy={busy} say={say} cart={cart} changeCart={changeCart} hasOrders={orders.length > 0} view={view} setView={setView} notice={notice} welcome={welcome} onManual={orderMyself} onWelcomed={() => { localStorage.removeItem(MANUAL); setWelcome(null) }}>
+      <Chat messages={messages} busy={busy} say={say} cart={cart} changeCart={changeCart} hasOrders={orders.length > 0} view={view} setView={setView} notice={notice} welcome={welcome} onManual={orderMyself} onWelcomed={() => { localStorage.removeItem(manualKey); setWelcome(null) }}>
         <Browse profile={profile} cart={cart} changeCart={changeCart} onEditProfile={() => setDialog('profile')} />
       </Chat>
       <SidePanel
@@ -191,7 +193,7 @@ export default function Home({ profile, onProfile, onLogOut }) {
         cart={cart} changeCart={changeCart} orders={orders} tracked={orders.find((o) => o.order_id === trackedId)} track={track} cancelOrder={cancelOrder}
         say={(text) => { setPanelOpen(false); setView('chat'); say(text) }} address={profile.address} onEditProfile={() => setDialog('profile')}
       />
-      {dialog === 'guide' && <Guide onClose={() => setDialog(null)} />}
+      {dialog === 'guide' && <Guide userId={profile.id} onClose={() => setDialog(null)} />}
       {(dialog === 'profile' || dialog === 'address') && <ProfileDialog profile={profile} addressOnly={dialog === 'address'} onClose={() => setDialog(null)} onSaved={saved} />}
       {dialog === 'connect' && <ConnectDialog onClose={() => setDialog(null)} />}
     </div>

@@ -26,7 +26,8 @@ export default function Chat({ messages, busy, say, cart, changeCart, hasOrders,
   const end = useRef(null)
   const greeted = useRef(false)
   const input = useRef(null)
-  const last = messages.at(-1)
+  const newest = messages.at(-1)
+  const last = messages.findLast((m) => m.role !== 'news') // News must not hide the Yes button of a preview.
   const waiter = useConversation({
     paused: busy || speaking || spoken,
     onText: (heard) => { setProblem(''); setText(heard); setSpoken(true) },
@@ -48,8 +49,8 @@ export default function Chat({ messages, busy, say, cart, changeCart, hasOrders,
 
   // Read out news about the order, unless a conversation is going on.
   useEffect(() => {
-    if (last?.role === 'news' && ['answer', 'waiting'].includes(waiter.status) && !speaking) speak(last.content, setSpeaking)
-  }, [last]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (newest?.role === 'news' && ['answer', 'waiting'].includes(waiter.status) && !speaking) speak(newest.content, setSpeaking)
+  }, [newest]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function talk() {
     if (!greeted.current) speak(welcome?.text || "I'm Genie. What would you like to eat?", setSpeaking) // No sound was allowed before this click.
@@ -129,7 +130,7 @@ export default function Chat({ messages, busy, say, cart, changeCart, hasOrders,
           <div className="chips">{suggestions(hasOrders).map((s) => <button type="button" key={s} className="chip" onClick={() => send(s)}>{s}</button>)}</div>
         )}
         <div className="inputbar">
-          <input ref={input} aria-label="Message Genie" placeholder="Ask Genie to order, swap or track something…" maxLength={1000} value={text} onFocus={() => setSpoken(false)} onChange={(e) => { setText(e.target.value); setSpoken(false) }} />
+          <input ref={input} name="message" aria-label="Message Genie" placeholder="Ask Genie to order, swap or track something…" maxLength={1000} value={text} onFocus={() => setSpoken(false)} onChange={(e) => { setText(e.target.value); setSpoken(false) }} />
           {!waiter.on && (
             <VoiceButton
               onStart={() => { stopSpeaking(); setProblem(''); setSpoken(false); input.current.blur() }}

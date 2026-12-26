@@ -35,7 +35,7 @@ export function ProfileDialog({ profile, addressOnly, onClose, onSaved }) {
   return (
     <Dialog title={addressOnly ? 'Where should we deliver?' : 'Your profile'} onClose={onClose}>
       <form onSubmit={save}>
-        {!addressOnly && <label>Name<input required maxLength={80} autoComplete="name" value={value.name} onChange={(e) => setValue({ ...value, name: e.target.value })} /></label>}
+        {!addressOnly && <label>Name<input name="name" required maxLength={80} autoComplete="name" value={value.name} onChange={(e) => setValue({ ...value, name: e.target.value })} /></label>}
         <AddressFields value={value} onChange={setValue} required={addressOnly} />
         {!addressOnly && <FoodFields value={value} onChange={setValue} />}
         {!addressOnly && <BudgetField value={value} onChange={setValue} />}

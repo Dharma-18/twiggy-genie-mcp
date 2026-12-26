@@ -106,6 +106,7 @@ Listening pauses while Genie speaks, so it never answers itself. That also means
 - **Checked three times:** on `add_to_cart`, `preview_order` and `place_order`, because a profile or restaurant can change in between.
 - **Allergens** use the dataset labels plus the dish name, in case a label is missing. Allergens the dataset does not cover, such as sesame, are kept and reported as unverifiable.
 - **Prompt injection:** 8 restaurant descriptions contain hidden instructions. No stored description is ever sent out. The API writes its own from typed fields, which works for wordings a filter would miss.
+- **Other websites may call the API** (CORS allows any origin), so MCP clients that run in a browser work. This is safe because access needs a Bearer token, which a browser never attaches by itself, and there are no login cookies.
 - **The delivery address** comes only from the profile. No tool accepts one.
 
 ## Trade-offs
