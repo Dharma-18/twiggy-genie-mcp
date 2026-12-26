@@ -1,9 +1,10 @@
-import { LogOut, MapPin, MessageSquarePlus, Plug, ShoppingCart } from 'lucide-react'
+import { CircleHelp, LogOut, MapPin, MessageSquarePlus, Plug, ShoppingCart } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, stream } from './api.js'
 import Browse from './Browse.jsx'
 import Chat from './Chat.jsx'
 import { ConnectDialog, ProfileDialog } from './Dialogs.jsx'
+import Guide, { guideSeen } from './Guide.jsx'
 import { allergenName, DIETS } from './profile.js'
 import SidePanel from './SidePanel.jsx'
 
@@ -23,7 +24,7 @@ export default function Home({ profile, onProfile, onLogOut }) {
   const [view, setView] = useState('browse')
   const [tab, setTab] = useState('cart')
   const [busy, setBusy] = useState(false)
-  const [dialog, setDialog] = useState(null)
+  const [dialog, setDialog] = useState(() => (guideSeen() ? null : 'guide')) // guide, profile, address or connect
   const [panelOpen, setPanelOpen] = useState(false) // Only matters on phones.
   const [notice, setNotice] = useState('')
   const streams = useRef(new Map()) // Order id -> live status stream
@@ -96,6 +97,8 @@ export default function Home({ profile, onProfile, onLogOut }) {
           updateLast((m) => ({ ...m, tools: m.tools.map((t) => (t.id === event.id ? { ...t, ...event } : t)) }))
         } else if (event.type === 'ask') {
           updateLast((m) => ({ ...m, options: event.options }))
+        } else if (event.type === 'need_address') {
+          setDialog('address')
         } else if (event.type === 'done') {
           updateLast((m) => ({ ...m, live: false, awaiting: event.awaiting_confirmation }))
         }
@@ -116,6 +119,13 @@ export default function Home({ profile, onProfile, onLogOut }) {
     } catch (error) {
       setNotice(error.message)
     }
+  }
+
+  function saved(next) {
+    onProfile(next)
+    if (dialog === 'address') say('Preview my order') // Carry on with the order that needed it.
+    setDialog(null)
+    api('GET', '/cart').then(setCart)
   }
 
   async function cancelOrder(id) {
@@ -146,7 +156,8 @@ export default function Home({ profile, onProfile, onLogOut }) {
           {profile.budget && <span>₹{profile.budget} budget</span>}
         </button>
         <nav>
-          <button onClick={() => setDialog('connect')}><Plug size={16} /> <span>Connect</span></button>
+          <button onClick={() => setDialog('guide')} aria-label="Help"><CircleHelp size={16} /> <span>Help</span></button>
+          <button className="not-phone" onClick={() => setDialog('connect')}><Plug size={16} /> <span>Connect</span></button>
           <button onClick={newChat} disabled={busy}><MessageSquarePlus size={16} /> <span>New chat</span></button>
           <button onClick={onLogOut} aria-label="Log out"><LogOut size={16} /></button>
           <button className="phone-only" onClick={() => setPanelOpen(!panelOpen)} aria-label="Cart and orders"><ShoppingCart size={16} /> {count}</button>
@@ -160,7 +171,8 @@ export default function Home({ profile, onProfile, onLogOut }) {
         cart={cart} changeCart={changeCart} orders={orders} tracked={orders.find((o) => o.order_id === trackedId)} track={track} cancelOrder={cancelOrder}
         say={(text) => { setPanelOpen(false); setView('chat'); say(text) }} address={profile.address} onEditProfile={() => setDialog('profile')}
       />
-      {dialog === 'profile' && <ProfileDialog profile={profile} onClose={() => setDialog(null)} onSaved={(p) => { onProfile(p); setDialog(null); api('GET', '/cart').then(setCart) }} />}
+      {dialog === 'guide' && <Guide onClose={() => setDialog(null)} />}
+      {(dialog === 'profile' || dialog === 'address') && <ProfileDialog profile={profile} addressOnly={dialog === 'address'} onClose={() => setDialog(null)} onSaved={saved} />}
       {dialog === 'connect' && <ConnectDialog onClose={() => setDialog(null)} />}
     </div>
   )

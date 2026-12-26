@@ -41,6 +41,8 @@ def preview(db: Session, user_id: str) -> PreviewOut:
     user = lock_user(db, user_id)
     items = load_items(db, user)
     raise_first(cart_problems(user, items))
+    if not user.address:
+        raise ServiceError("ADDRESS_MISSING", "This user has no delivery address yet. Ask them to add one to their Twiggy profile.", 409)
     cart = cart_out(user, items)
     warnings = spending_warnings(cart.total, user.budget)
     row = new_preview(db, user, items)

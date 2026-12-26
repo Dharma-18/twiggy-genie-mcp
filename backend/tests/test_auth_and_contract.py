@@ -71,3 +71,14 @@ def test_pin_code_must_match_the_city(agent):
     wrong = user.client.put("/api/profile", headers=user.headers, json=profile | {"address": "Flat 2, Linking Road, Bengaluru 400050"})
     assert wrong.status_code == 422 and wrong.json()["error"]["code"] == "PIN_MISMATCH"
     assert user.client.put("/api/profile", headers=user.headers, json=profile | {"address": "Flat 2, 100 Feet Road, Bengaluru 560038"}).status_code == 200
+
+
+def test_signup_without_address_blocks_the_preview(client):
+    body = {"email": "later@example.com", "password": "a-long-password", "name": "Asha", "city": "Bengaluru", "diet": "nonveg"}
+    headers = {"Authorization": f"Bearer {client.post('/api/auth/signup', json=body).json()['token']}"}
+    assert client.post("/api/cart/items", headers=headers, json={"dish_id": "D0001"}).status_code == 200
+    assert client.post("/api/orders/preview", headers=headers).json()["error"]["code"] == "ADDRESS_MISSING"
+    profile = client.get("/api/profile", headers=headers).json()
+    assert client.put("/api/profile", headers=headers, json=profile | {"address": "x"}).status_code == 422
+    client.put("/api/profile", headers=headers, json=profile | {"address": "Flat 2, 100 Feet Road, Bengaluru 560038"})
+    assert client.post("/api/orders/preview", headers=headers).status_code == 200

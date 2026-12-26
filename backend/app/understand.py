@@ -27,7 +27,7 @@ def is_clear_yes(message: str) -> bool:
 
 VAGUE_WORDS = {
     "a", "an", "any", "anything", "am", "delicious", "dish", "eat", "food", "for", "get", "give", "good", "great", "hungry", "i", "im",
-    "just", "like", "m", "me", "meal", "nice", "of", "order", "please", "some", "something", "surprise", "tasty", "to", "want", "yummy",
+    "hey", "genie", "just", "let", "lets", "like", "m", "me", "meal", "nice", "of", "order", "please", "s", "some", "something", "surprise", "tasty", "to", "us", "want", "yummy",
     "kuch", "accha", "acha", "khana", "chahiye", "mujhe", "bhook", "lagi", "hai",  # Hindi
 }
 

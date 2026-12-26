@@ -49,5 +49,5 @@ def test_reply_language(text, language):
 
 
 def test_vague_requests():
-    assert all(is_vague(t) for t in ("something nice", "I'm hungry", "Surprise me!", "kuch accha khana chahiye"))
+    assert all(is_vague(t) for t in ("something nice", "I'm hungry", "Surprise me!", "Hey Genie, let's order something", "kuch accha khana chahiye"))
     assert not any(is_vague(t) for t in ("something spicy", "make it two", "a dessert", "under 300", "", "हाँ", "nice biryani"))

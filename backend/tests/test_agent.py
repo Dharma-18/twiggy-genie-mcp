@@ -9,7 +9,7 @@ from sqlalchemy import select, update
 from app import agent as genie
 from app import llm
 from app.llm import LLMUnavailable, Model, allow_null, for_provider, merge_tool_call
-from app.models import Order, OrderPreview, now
+from app.models import Order, OrderPreview, User, now
 
 
 class Chat:
@@ -148,6 +148,14 @@ def test_adding_another_dish_never_loses_the_first(chat):
     tools = {t["function"]["name"]: t["function"]["parameters"]["properties"] for t in c.seen[0][1]}
     assert "replace_cart" not in tools["add_to_cart"]
     assert c.say("yes").count("is placed") == 2
+
+
+def test_missing_address_opens_the_address_form(chat, db):
+    c = chat()
+    db.execute(update(User).where(User.id == c.user.client.get("/api/profile", headers=c.user.headers).json()["id"]).values(address=""))
+    db.commit()
+    assert "Where should I deliver" in c.say("dosa please", ADD, PREVIEW)
+    assert {"type": "need_address"} in c.events and not c.events[-1]["awaiting_confirmation"]
 
 
 def test_preview_is_shown_even_if_the_model_forgets(chat):

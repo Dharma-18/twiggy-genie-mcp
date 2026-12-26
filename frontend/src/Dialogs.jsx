@@ -2,7 +2,7 @@ import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, getToken } from './api.js'
 import { toForm, toProfile } from './profile.js'
-import ProfileFields from './ProfileFields.jsx'
+import { AddressFields, BudgetField, FoodFields } from './ProfileFields.jsx'
 
 export function Dialog({ title, onClose, children }) {
   const ref = useRef(null)
@@ -18,7 +18,8 @@ export function Dialog({ title, onClose, children }) {
   )
 }
 
-export function ProfileDialog({ profile, onClose, onSaved }) {
+// Edits the profile. With addressOnly it asks just for the address, when the first order needs one.
+export function ProfileDialog({ profile, addressOnly, onClose, onSaved }) {
   const [value, setValue] = useState(() => toForm(profile))
   const [error, setError] = useState('')
 
@@ -32,9 +33,12 @@ export function ProfileDialog({ profile, onClose, onSaved }) {
   }
 
   return (
-    <Dialog title="Your profile" onClose={onClose}>
+    <Dialog title={addressOnly ? 'Where should we deliver?' : 'Your profile'} onClose={onClose}>
       <form onSubmit={save}>
-        <ProfileFields value={value} onChange={setValue} />
+        {!addressOnly && <label>Name<input required maxLength={80} autoComplete="name" value={value.name} onChange={(e) => setValue({ ...value, name: e.target.value })} /></label>}
+        <AddressFields value={value} onChange={setValue} required={addressOnly} />
+        {!addressOnly && <FoodFields value={value} onChange={setValue} />}
+        {!addressOnly && <BudgetField value={value} onChange={setValue} />}
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary">Save</button>
       </form>

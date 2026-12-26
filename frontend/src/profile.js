@@ -25,6 +25,7 @@ export function toForm(profile) {
 
 export function toProfile(form) {
   const { name, city, diet, allergens, budget, lat, lng } = form
+  if (!form.house && !form.area) return { name, address: '', city, diet, allergens, budget, lat, lng }
   const noCommas = (text) => text.replaceAll(',', ' ').trim() // Commas separate the parts.
   const landmark = noCommas(form.landmark)
   const address = `${noCommas(form.house)}, ${form.area.trim()}${landmark ? `, near ${landmark}` : ''}, ${city} ${form.pin}`

@@ -87,6 +87,15 @@ The first two are the model's judgement, guided by the prompt. The last two are 
 
 The browser records until the speaker pauses, and Whisper turns it into text. Whisper gets our 46 dish names as a hint, which the browser's own speech recognition cannot use. The user sees the text for 2.5 seconds and can correct it before it is sent. Spoken orders then follow exactly the same path as typed ones, including the preview and the yes. Genie reads aloud a short summary only, and tapping the mic silences it.
 
+**Hands-free** splits the work, because the free Whisper key allows only 100 recordings a day per model:
+
+1. The browser's own free recogniser listens for "Hey Genie".
+2. A recorder is always running, so the words right after the name are not cut off. Clips without the name are thrown away on the user's computer.
+3. Only a clip with the name goes to Whisper. If its daily limit is used up, the browser's own text is used.
+4. Genie replies aloud, then listens 12 seconds for an answer without the name.
+
+Listening pauses while Genie speaks, so it never answers itself. That also means you cut in by tapping, not by talking. A louder threshold than the mic button's makes it skip quiet voices across the room, but it cannot separate two people speaking close by. The preview and the yes are what protect against a misheard order.
+
 ## Guardrails
 
 - **Checked three times:** on `add_to_cart`, `preview_order` and `place_order`, because a profile or restaurant can change in between.

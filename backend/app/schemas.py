@@ -50,9 +50,17 @@ class Preferences(BaseModel):
 
 class ProfileIn(Preferences):
     name: str = Field(min_length=1, max_length=80)
-    address: str = Field(min_length=3, max_length=300)
+    address: str = Field(default="", max_length=300, description="May be added later, but no order can be previewed without it")
     lat: float | None = Field(default=None, description="Leave empty to use the city centre")
     lng: float | None = None
+
+    @field_validator("address")
+    @classmethod
+    def clean_address(cls, value):
+        value = value.strip()
+        if 0 < len(value) < 3:
+            raise ValueError("address is too short")
+        return value
 
 
 class SignupIn(ProfileIn):

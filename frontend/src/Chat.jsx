@@ -1,7 +1,7 @@
-import { ArrowUp, Bell, ChevronRight, ShieldAlert, Terminal, Volume2, VolumeX } from 'lucide-react'
+import { ArrowUp, Bell, ChevronRight, Mic, ShieldAlert, Terminal, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { DishRow } from './Browse.jsx'
-import { shortSpeech, speak, stopSpeaking, VoiceButton } from './Voice.jsx'
+import { canHandsFree, HandsFreeButton, shortSpeech, speak, stopSpeaking, useHandsFree, VoiceButton } from './Voice.jsx'
 
 // Bonus: suggestions change with the time of day.
 function suggestions(hasOrders) {
@@ -14,6 +14,12 @@ function suggestions(hasOrders) {
   return [...(hasOrders ? ['Order my usual'] : []), ...byTime, 'Kuch spicy, ₹300 ke andar']
 }
 
+const HANDS_FREE_NOTES = {
+  waiting: 'Say “Hey Genie, …” and your order. Your browser is listening for the name.',
+  answer: 'Your turn. Just speak.',
+  working: 'Writing down what you said…',
+  replying: 'Genie is thinking…',
+}
 const CORRECT_MS = 2500 // Time to fix a misheard word before it is sent.
 
 export default function Chat({ messages, busy, say, cart, changeCart, hasOrders, view, setView, notice, children }) {
@@ -25,6 +31,11 @@ export default function Chat({ messages, busy, say, cart, changeCart, hasOrders,
   const end = useRef(null)
   const input = useRef(null)
   const last = messages.at(-1)
+  const handsFree = useHandsFree({
+    paused: busy || speaking || spoken,
+    onText: (heard) => { setProblem(''); setText(heard); setSpoken(true) },
+    onProblem: setProblem,
+  })
 
   useEffect(() => {
     if (view === 'chat') end.current?.scrollIntoView({ block: 'end' })
@@ -39,7 +50,7 @@ export default function Chat({ messages, busy, say, cart, changeCart, hasOrders,
     stopSpeaking()
     setView('chat')
     const answer = await say(message)
-    if (readAloud && answer?.reply) speak(shortSpeech(answer), setSpeaking)
+    if ((readAloud || handsFree.on) && answer?.reply) speak(shortSpeech(answer), setSpeaking)
   }
 
   // Spoken text waits a moment for corrections, and for Genie to finish the last request.
@@ -82,16 +93,23 @@ export default function Chat({ messages, busy, say, cart, changeCart, hasOrders,
           <p className="voice-note" role="status"><span>I heard this. {busy ? "I'll send it when Genie is done." : 'Sending in a moment…'}</span> <button type="button" className="chip" onClick={edit}>Correct it</button></p>
         ) : speaking ? (
           <p className="voice-note" role="status"><span>Genie is speaking. Tap the mic to cut in.</span> <button type="button" className="chip" onClick={stopSpeaking}>Stop</button></p>
+        ) : handsFree.on ? (
+          <p className="voice-note" role="status"><span>{HANDS_FREE_NOTES[busy ? 'replying' : handsFree.status]}</span> <button type="button" className="chip" onClick={handsFree.toggle}>Turn off</button></p>
         ) : problem ? <p className="voice-note red" role="alert">{problem}</p>
         : !busy && !(view === 'chat' && (last?.awaiting || last?.options?.length)) && (
           <div className="chips">{suggestions(hasOrders).map((s) => <button type="button" key={s} className="chip" onClick={() => send(s)}>{s}</button>)}</div>
         )}
         <div className="inputbar">
           <input ref={input} aria-label="Message Genie" placeholder="Ask Genie to order, swap or track something…" maxLength={1000} value={text} onFocus={() => setSpoken(false)} onChange={(e) => { setText(e.target.value); setSpoken(false) }} />
-          <VoiceButton
-            onStart={() => { stopSpeaking(); setProblem(''); setSpoken(false); input.current.blur() }}
-            onText={(heard) => { setText(heard); setSpoken(true) }} onProblem={setProblem}
-          />
+          {handsFree.on ? (
+            <button type="button" className="icon" aria-label="Speak now" title="Speak now, without the name" onClick={() => { stopSpeaking(); setSpoken(false); handsFree.listenNow() }}><Mic size={18} /></button>
+          ) : (
+            <VoiceButton
+              onStart={() => { stopSpeaking(); setProblem(''); setSpoken(false); input.current.blur() }}
+              onText={(heard) => { setText(heard); setSpoken(true) }} onProblem={setProblem}
+            />
+          )}
+          {canHandsFree && <HandsFreeButton handsFree={handsFree} />}
           {'speechSynthesis' in window && (
             <button type="button" className="icon" aria-pressed={readAloud} aria-label="Read replies aloud" title="Read replies aloud" onClick={() => { stopSpeaking(); setReadAloud(!readAloud) }}>{readAloud ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
           )}

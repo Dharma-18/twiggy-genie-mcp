@@ -92,6 +92,10 @@ aside { background: var(--card); border-left: 1px solid var(--line); padding: 1.
 .tile { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); flex: none; }
 .notice { margin: .7rem 1.2rem 0; }
 
+/* Guide */
+.guide { display: grid; gap: .9rem; justify-items: start; min-height: 170px; align-content: start; } .guide .bubble { justify-self: end; font-size: .9rem; }
+.dots { display: flex; gap: .4rem; justify-content: center; } .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); } .dots .on { background: var(--brand); }
+
 /* Panel */
 .cart-item { display: grid; gap: .3rem; border-bottom: 1px solid var(--line); padding-bottom: .8rem; }
 .stepper { display: flex; align-items: center; gap: .5rem; } .stepper button { padding: .25rem .45rem; }
@@ -108,4 +112,5 @@ aside { background: var(--card); border-left: 1px solid var(--line); padding: 1.
   aside { position: fixed; inset: 0; z-index: 5; display: none; } aside.open { display: grid; } aside > .icon { justify-self: end; }
   .browse, .column { padding-inline: .8rem; } .cuisines, .composer .chips { flex-wrap: nowrap; overflow-x: auto; } .cuisines .chip, .composer .chip { white-space: nowrap; }
 }
+@media (max-width: 480px) { .not-phone { display: none; } } /* Connecting Cursor is a computer job. */
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }

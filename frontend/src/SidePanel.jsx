@@ -25,7 +25,7 @@ function Cart({ cart, changeCart, say, busy, address, onEditProfile }) {
     <>
       <div className="card tinted">
         <strong>Arrives in about {cart.eta_minutes} minutes</strong>
-        <p className="muted small">To {address} <button className="link" onClick={onEditProfile}>Change</button></p>
+        <p className="muted small">{address ? `To ${address}` : 'No address yet'} <button className="link" onClick={onEditProfile}>{address ? 'Change' : 'Add address'}</button></p>
       </div>
       {cart.items.map((i) => (
         <div key={i.dish_id} className="cart-item">

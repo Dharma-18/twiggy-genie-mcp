@@ -53,6 +53,7 @@ FRIENDLY_ERRORS = {
     "CART_CHANGED": "Your cart changed since that preview, so please check it again.",
     "CONFIRMATION_EXPIRED": "That preview was more than 10 minutes old, so please check it again.",
     "CONFIRMATION_USED": "That order was already handled.",
+    "ADDRESS_MISSING": "Where should I deliver it? Please add your address, and I'll show you the order.",
     "CART_EMPTY": "Your cart is empty. What would you like to eat?",
 }
 
@@ -267,7 +268,7 @@ class Turn:
     async def preview_button(self) -> AsyncIterator[dict]:
         async for event in self.show_preview():
             yield event
-        if not self.ok:
+        if not self.ok and not self.error.startswith("ADDRESS_MISSING"):
             yield self.say(self.friendly_error())
 
     async def show_preview(self) -> AsyncIterator[dict]:
@@ -276,6 +277,9 @@ class Turn:
         if self.ok:
             self.new_pending = self.data["confirmation_id"]
             yield self.say(preview_text(self.data, self.conv.limits.get("max_total")), covered_by="preview")
+        elif self.error.startswith("ADDRESS_MISSING"):
+            yield self.say(self.friendly_error())
+            yield {"type": "need_address"}  # The web page opens the address form.
 
     # ----- The model works out what to do -----
 
@@ -314,7 +318,7 @@ class Turn:
                 if name == "preview_order":
                     async for event in self.show_preview():
                         yield event
-                    if self.ok:
+                    if self.ok or self.error.startswith("ADDRESS_MISSING"):
                         return  # Stop here and wait for the user.
                     self.answer(call, f"REFUSED: {self.error}")
                     continue

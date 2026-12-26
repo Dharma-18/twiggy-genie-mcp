@@ -32,7 +32,7 @@ def hint() -> str:
     if not _hint:
         with SessionLocal() as db:
             names = sorted({re.sub(r" \(.*", "", name) for name in db.scalars(select(Dish.name).distinct())})
-        _hint = f"A food order in India. Dishes: {', '.join(names)}."
+        _hint = f"A food order in India, to an assistant called Genie. Dishes: {', '.join(names)}."
     return _hint
 
 

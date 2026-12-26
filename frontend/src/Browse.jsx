@@ -27,7 +27,7 @@ export default function Browse({ profile, cart, changeCart, onEditProfile }) {
     <section className="browse">
       <div>
         <h2>Food near you</h2>
-        <button className="plain address-line" onClick={onEditProfile}><span><MapPin size={14} /> {profile.address} <u>Change</u></span></button>
+        <button className="plain address-line" onClick={onEditProfile}><span><MapPin size={14} /> {profile.address || profile.city} <u>{profile.address ? 'Change' : 'Add address'}</u></span></button>
       </div>
       {failed && <p className="error">Restaurants could not be loaded. Please refresh the page.</p>}
       {!found && !failed && <p className="muted thinking">Finding restaurants near you…</p>}
