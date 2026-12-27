@@ -53,19 +53,61 @@ This creates a fresh user and returns `{"token": "..."}`. The token works for 45
 - Transport: Streamable HTTP
 - Header: `Authorization: Bearer <token>`
 
-**Cursor** (`.cursor/mcp.json`):
+For a token, use the command above, or open the web app and choose **Connect > Copy token**. With the web app's token, the assistant and the web page share one cart and one order list.
+
+**Cursor:** put this in `.cursor/mcp.json` in your project, or in `~/.cursor/mcp.json` for all projects. The **Connect** window copies it with your token filled in.
 
 ```json
 {"mcpServers": {"twiggy": {"url": "https://twiggy-genie-9bgp.onrender.com/mcp", "headers": {"Authorization": "Bearer <token>"}}}}
 ```
 
-**MCP Inspector:** run `npx @modelcontextprotocol/inspector`, choose Streamable HTTP, then enter the URL and header.
+**Claude Code:**
 
-Or run a scripted order with the official Python client:
+```bash
+claude mcp add --transport http twiggy https://twiggy-genie-9bgp.onrender.com/mcp --header "Authorization: Bearer <token>"
+```
+
+**Claude Desktop** needs a small bridge, because its own connectors sign in with OAuth and Twiggy uses a token. With Node.js installed, open **Settings > Developer > Edit Config**, add this, and restart the app:
+
+```json
+{"mcpServers": {"twiggy": {
+  "command": "npx",
+  "args": ["-y", "mcp-remote", "https://twiggy-genie-9bgp.onrender.com/mcp", "--header", "Authorization:${AUTH}"],
+  "env": {"AUTH": "Bearer <token>"}
+}}}
+```
+
+**MCP Inspector:** run `npx @modelcontextprotocol/inspector@latest`, choose Streamable HTTP, then enter the URL and header.
+
+**A scripted order** with the official Python client:
 
 ```bash
 python scripts/mcp_smoke.py https://twiggy-genie-9bgp.onrender.com
 ```
+
+Tested against the live server: MCP Inspector (listing tools and placing an order), `mcp-remote`, and the official Python client.
+
+### Try these
+
+| Say | What should happen |
+|---|---|
+| "Find me something spicy under ₹300 on Twiggy" | Lists safe dishes only |
+| "Order it" | Shows a preview and asks. Nothing is ordered yet |
+| "Yes" | Places the order |
+| "Add chicken biryani", as a vegetarian | Refused by the server: `DIET_CONFLICT` |
+
+### The tools
+
+| Tool | What it does |
+|---|---|
+| `search_restaurants` | Finds dishes by name, cuisine, price, rating, spice or delivery time |
+| `get_menu` | One restaurant's menu, with unsafe dishes marked |
+| `add_to_cart` | Adds, changes or removes a dish. Refuses unsafe ones |
+| `view_cart` | The cart, its total and delivery time |
+| `preview_order` | Checks everything and returns a `confirmation_id`, valid for 10 minutes. Does not order |
+| `place_order` | Orders, but only with a valid `confirmation_id`. Asks again above ₹2,000 or the budget |
+| `track_order` | The status and its history |
+| `cancel_order` | Cancels, until the restaurant starts preparing |
 
 ## Run locally
 
@@ -177,6 +219,7 @@ Some intents name a dish nobody in that city sells, such as chicken biryani in D
 |---|---|---|
 | 24 Dec 2026 | Claude Code (Claude Opus 5.6) | Dataset analysis, stack choice, and writing the backend, MCP server, Genie agent, web app, evals, tests and docs |
 | 27 Dec 2026 | Claude Code (Claude Opus 5.6) | Fixes from a spoken test: accents, repeated previews, listing restaurants |
+| 26 Dec 2026 | Helium | Browser test of the live site. It found the problems listed under Evals, and a blank page when order news arrived during a reply |
 | 26 Dec 2026 | Claude Code (Claude Opus 5.6) | Shorter sign up, guide for new users, Genie as a spoken waiter |
 | 25 Dec 2026 | Claude Code (Claude Opus 5.6) | Nearby food screen, address form, voice input with Whisper, carts with several restaurants |
 | 24 Dec 2026 | Google Stitch | Screen designs the web app is based on |

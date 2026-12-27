@@ -33,6 +33,32 @@ Everything runs in one FastAPI process. REST and MCP are thin layers over the sa
 | `security.py` | Password hashing and tokens |
 | `models.py`, `schemas.py` | Tables, typed inputs and outputs |
 
+## How an MCP order works
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant A as AI assistant
+    participant T as Twiggy /mcp
+    U->>A: Order a masala dosa
+    A->>T: search_restaurants (Bearer token)
+    T-->>A: Dishes that are safe for this user
+    A->>T: add_to_cart
+    T-->>A: Cart, or a refusal such as ALLERGEN_CONFLICT
+    A->>T: preview_order
+    T-->>A: Total, address and confirmation_id
+    A->>U: Shall I order this?
+    U->>A: Yes
+    A->>T: place_order (confirmation_id)
+    alt above ₹2,000 or the budget
+        T-->>A: Not placed. New confirmation_id, ask again
+    else
+        T-->>A: Order placed
+    end
+```
+
+The token alone decides who the user is. No tool accepts a user id, so an assistant cannot act for someone else. Diet, allergies and address come from that user's profile, and an assistant can make the diet stricter but never looser.
+
 ## Data model
 
 ```mermaid
