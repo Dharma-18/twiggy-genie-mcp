@@ -33,6 +33,16 @@ Open the web app and choose **Try it without an account**. That logs you in as a
 
 **Food** lists the open restaurants in your city, showing only dishes that fit your diet and allergies. **Chat** takes typed orders, and the mic there is for saying just one thing. You always see what was heard and can correct it.
 
+### Test logins
+
+| How | Details |
+|---|---|
+| Email and password | `demo@twiggy.example` / `twiggy-demo-2026`. Vegetarian, peanut allergy, ₹500 budget, Bengaluru |
+| One click | **Try it without an account** creates a fresh user with the same profile |
+| MCP or API | A token for any profile, see below |
+
+The email account is public, so its cart and orders are shared by everyone who uses it.
+
 ## Get a test token
 
 ```bash
