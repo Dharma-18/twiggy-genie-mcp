@@ -1,6 +1,7 @@
 import { ArrowUp, Bell, ChevronRight, Mic, ShieldAlert, Terminal, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { DishRow } from './Browse.jsx'
+import { dishesIn, dishesSeen, withoutCarded } from './cards.js'
 import { canTalk, sayOneMoment, withoutIds, shortSpeech, speak, stopSpeaking, useConversation, VoiceButton } from './Voice.jsx'
 import { WaiterBar, WelcomeDialog } from './Waiter.jsx'
 
@@ -112,7 +113,7 @@ export default function Chat({ messages, busy, say, cart, changeCart, hasOrders,
                 <p className="muted">Try “order something spicy under ₹300 that arrives in 30 minutes”. I'll always show you a preview before ordering.</p>
               </section>
             )}
-            {messages.map((m, i) => <Message key={i} message={m} isLast={m === last} send={send} cart={cart} changeCart={changeCart} />)}
+            {messages.map((m, i) => <Message key={i} message={m} earlier={messages.slice(0, i + 1)} isLast={m === last} send={send} cart={cart} changeCart={changeCart} />)}
             <div ref={end} />
           </div>
         )}
@@ -151,17 +152,22 @@ export default function Chat({ messages, busy, say, cart, changeCart, hasOrders,
 
 // ---------- Messages ----------
 
-function Message({ message, isLast, send, cart, changeCart }) {
+function Message({ message, earlier, isLast, send, cart, changeCart }) {
   if (message.role === 'user') return <p className="bubble">{message.content}</p>
   if (message.role === 'news') return <p className="news"><Bell size={14} /> {message.content}</p>
   const preview = message.tools?.findLast((t) => t.name === 'preview_order' && t.ok)?.data
+  // Cards only for dishes Genie names, so cards and words always agree. They appear once the reply is complete.
+  const cards = message.dishes || (preview || message.live ? [] : dishesIn(message.content, dishesSeen(earlier)))
   return (
     <article className="reply">
       {message.tools?.length > 0 && <Trace tools={message.tools} />}
-      <Text text={message.content} />
+      <Text text={withoutCarded(message.content, cards)} />
       {message.live && !message.content && <p className="muted thinking">Genie is thinking…</p>}
-      {message.dishes?.map(({ dish, restaurant, why }) => <div key={dish.dish_id} className="card"><span className="why">{why}</span><DishRow dish={dish} place={restaurant} cart={cart} changeCart={changeCart} /></div>)}
-      {!preview && <Dishes message={message} cart={cart} changeCart={changeCart} />}
+      {cards.length > 0 && (
+        <div className="grid">
+          {cards.map(({ dish, restaurant, why }) => <div key={dish.dish_id} className="card">{why && <span className="why">{why}</span>}<DishRow dish={dish} place={restaurant} cart={cart} changeCart={changeCart} /></div>)}
+        </div>
+      )}
       {preview && <Preview preview={preview} limitWarnings={message.limitWarnings || []} active={isLast && message.awaiting} send={send} />}
       {!preview && isLast && message.awaiting && (
         <div className="chips"><button className="primary" onClick={() => send('yes')}>Yes, place it</button><button className="secondary" onClick={() => send('no, wait')}>No, wait</button></div>
@@ -195,20 +201,6 @@ function Trace({ tools }) {
       ))}
     </details>
   )
-}
-
-// Cards only for dishes Genie actually mentions, so cards and words always agree.
-function Dishes({ message, cart, changeCart }) {
-  const text = message.content.toLowerCase()
-  const found = (message.tools || []).filter((t) => t.name === 'search_restaurants' && t.ok).flatMap((t) => t.data.restaurants)
-  const cards = new Map()
-  for (const r of found) {
-    if (!text.includes(r.name.toLowerCase())) continue
-    for (const d of r.matching_dishes) if (text.includes(d.name.toLowerCase())) cards.set(d.dish_id, { r, d })
-  }
-  return [...cards.values()].slice(0, 5).map(({ r, d }) => (
-    <div key={d.dish_id} className="card"><DishRow dish={d} place={r.name} cart={cart} changeCart={changeCart} /></div>
-  ))
 }
 
 function Preview({ preview, limitWarnings, active, send }) {
