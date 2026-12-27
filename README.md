@@ -61,7 +61,7 @@ Everything below works on the live link unless it says otherwise.
 | **Bonus** Voice, in and out | Done: a spoken conversation from greeting to placed order. Best in Chrome or Edge | `voice.py`, `Voice.jsx` | `test_voice.py` |
 | **Bonus** Hinglish | Done | `understand.reply_language` | `test_reply_language` |
 | **Bonus** Suggestions by time of day | Done, and by city and mood | `Chat.jsx`, `welcome.py` | `test_welcome.py` |
-| **Bonus** Group orders | **Not built** | | |
+| **Bonus** Group orders | **Not built** | None | None |
 
 Also there: open restaurants near you with full menus, carts that mix restaurants, "use my current location" for the address, and a short guide for new users.
 
@@ -273,14 +273,15 @@ How to read this:
 
 ### What failed on the way
 
-| Run | Success | What we changed |
+| Run | Success | What failed, and what we changed |
 |---|---|---|
 | 1 | 22 of 26, and 14 hit free limits | Asked for 10 paneer biryanis where none are sold, Genie added 10 Kadai Paneer unasked. A search that finds nothing now tells the model to say so and only offer alternatives. Also fixed: Hinglish replies to English messages, and a needless question |
 | 2 | 38 of 40 | "jain food, gluten free" found nothing in Delhi, because search compared those words with dish names. Search now reads them as a diet and an allergen |
-| 3 | 40 of 40 | |
+| 3 | 40 of 40 | Nothing failed. This run confirmed the fixes from runs 1 and 2 |
 | 4 | 38 of 40, after adding carts with several restaurants | The smallest backup model, gpt-oss-20b, invented dishes. It was replaced. Another backup added food without a preview, so code now shows the preview if the model forgets. Gemini also refused chats that began on another company's model, which is fixed |
 | 5 | 38 of 40 | Both misses were "make it two" with an empty cart. Genie asked "What would you like to order two of?" in plain text, but the grader only accepted its question tool. The grader now accepts a plain question if Genie did nothing else |
-| 6 and 7 | 40 of 40 | |
+| 6 | 40 of 40 | Nothing failed. This run checked that vague requests now always get a question, and the shorter sign up |
+| 7 | 40 of 40 | Nothing failed. This run checked Genie as a waiter, with its greeting and its city and mood suggestions |
 | 8 | 39 of 40, after fixing what a browser test of the live site found | Not fixed: for egg fried rice with an egg allergy, Genie named the allergy but suggested "Chicken Fried Rice", which is not on the menu. Nothing was added, and code refuses dishes that do not exist |
 | 9 | 38 of 40, after fixing what a real spoken test found | Not fixed: the egg fried rice miss again. For "make it two" with an empty cart, Genie did ask, but ended with a list of options, which the grader does not count |
 
