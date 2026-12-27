@@ -10,10 +10,18 @@ from .guardrails import ALLERGEN_ALIASES, normalize_allergens
 # ---------- Did they say yes? ----------
 
 YES_WORDS = {
-    "yes", "yeah", "yep", "yup", "ok", "okay", "sure", "confirm", "confirmed", "place",
+    "yes", "yess", "yeah", "yea", "yep", "yup", "ya", "ok", "okay", "sure", "confirm", "confirmed", "place", "proceed", "book",
     "haan", "han", "haa", "ha", "हाँ", "हां",  # Hindi
+    "aama", "aamaa", "seri", "sari",  # Tamil
 }
-POLITE_WORDS = {"please", "pls", "it", "the", "order", "now", "go", "ahead", "do", "that", "thanks", "thank", "you", "ji", "kar", "karo", "kardo", "hai", "theek", "thik", "this", "my"}
+# Words that may surround a yes without changing its meaning.
+POLITE_WORDS = {
+    "please", "pls", "it", "the", "order", "now", "go", "ahead", "do", "that", "thanks", "thank", "you", "ji", "kar", "karo", "kardo", "hai",
+    "theek", "thik", "this", "my", "for", "me", "us", "i", "want", "to", "all", "thats", "s", "is", "can", "and", "sir", "genie", "hey",
+    "fine", "good", "great", "right", "alright", "correct", "same", "so", "then", "just", "final",
+}
+PLACE_ORDER = re.compile(r"\b(?:place|confirm|proceed|book)\b")
+SAYS_NO = re.compile(r"\b(?:no|not|nope|don'?t|nahi|nahin|cancel|wait|stop|remove|change|instead|venda|vendam)\b")
 
 
 def is_clear_yes(message: str) -> bool:
@@ -21,6 +29,32 @@ def is_clear_yes(message: str) -> bool:
     found = re.findall(r"[^\W\d_]+[\u0900-\u097F]*", message.lower())
     has_other_marks = bool(re.search(r"[\d?]", message))
     return bool(found) and not has_other_marks and any(w in YES_WORDS for w in found) and all(w in YES_WORDS | POLITE_WORDS for w in found)
+
+
+def asks_to_place(message: str) -> bool:
+    """'Okay, place the order' names the cart itself, so it is clear even if something was said in between."""
+    return is_clear_yes(message) and bool(PLACE_ORDER.search(message.lower()))
+
+
+def questions_in(reply: str) -> list[str]:
+    return [s for s in re.split(r"(?<=[.!?])\s+", reply.lower()) if s.endswith("?")]
+
+
+def asks_nothing_new(reply: str) -> bool:
+    """No question, or only "could you say that again?", which a yes does not answer."""
+    return all(re.search(r"\b(?:again|repeat|rephrase)\b", q) and "add" not in q for q in questions_in(reply))
+
+
+def offers_to_place(reply: str) -> bool:
+    """True if the only question in Genie's reply is whether to place the order, so a yes can only mean that."""
+    questions = questions_in(reply)
+    return len(questions) == 1 and bool(PLACE_ORDER.search(questions[0])) and not re.search(r"\b(?:or|add|remove|change|instead)\b", questions[0])
+
+
+def leaves_preview_open(message: str) -> bool:
+    """A side question or unclear speech, rather than a no or a 'yes, but...'."""
+    text = message.lower().replace("’", "'")
+    return not SAYS_NO.search(text) and not YES_WORDS.intersection(re.findall(r"\w+", text))
 
 
 # ---------- Is there anything to search for? ----------

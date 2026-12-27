@@ -40,6 +40,7 @@ def event_stream(events: AsyncIterator[dict]) -> StreamingResponse:
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=1000)
     spoken: bool = Field(default=False, description="The user is talking aloud, so answer like a waiter")
+    heard_as: str = Field(default="", max_length=1000, description="A second reading of the same speech")
 
 
 class ChatMessage(BaseModel):
@@ -56,7 +57,7 @@ async def chat(body: ChatIn, request: Request, user_id: str = Depends(streaming_
     async def events():
         busy.add(user_id)
         try:
-            async for event in Turn(request.app, token, user_id, body.message, body.spoken).run():
+            async for event in Turn(request.app, token, user_id, body.message, body.spoken, body.heard_as).run():
                 yield event
         finally:
             busy.discard(user_id)
@@ -77,6 +78,7 @@ def welcome_user(user_id: str = Depends(streaming_user_id)):
         if messages and messages[-1]["content"].startswith("Good ") and messages[-1]["role"] == "assistant":
             messages = messages[:-1]  # Greeted before, but nothing was said since.
         conversation.messages = [*messages, {"role": "assistant", "content": hello["text"]}]
+        conversation.limits = conversation.limits | {"open_preview": None}
         conversation.pending_confirmation_id = None  # A yes now answers the greeting, not an old preview.
         db.add(conversation)
         db.commit()

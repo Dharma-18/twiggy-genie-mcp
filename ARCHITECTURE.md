@@ -65,7 +65,7 @@ Above ₹2,000 or the user's own budget, the first `place_order` call does not o
 
 Genie is a plain loop: send the chat to the model, run the tools it asks for, repeat, at most 8 times. It reaches the tools through a real MCP client on our own `/mcp`, with the user's token.
 
-**The model never gets `place_order`.** Code calls it, and only when the last thing shown was a preview and the user's whole message is a clear yes. "Yes but make it two" is not one, so it goes back to the model and needs a new preview. The preview text is also written by code, so the user confirms real numbers.
+**The model never gets `place_order`.** Code calls it, and only when the last thing shown was a preview and the user's whole message is a clear yes. "Yes but make it two" is not one, so it goes back to the model and needs a new preview. A side question or unclear speech does not cancel the preview: code adds "Your order is still ready" and waits. "Place the order" also works later in the chat, because it can only mean the cart, and the confirmation id still fails if the cart changed. A yes to any other question, such as "would you like a dessert?", never places an order. The preview text is also written by code, so the user confirms real numbers.
 
 **How it decides to ask or act:**
 
@@ -93,7 +93,7 @@ The browser records until the speaker pauses, and Whisper turns it into text. Wh
 After that the microphone stays open and takes turns:
 
 1. A recorder is always running, so the first words are not cut off. A clip ends after 1.4 seconds of quiet.
-2. Whisper turns the clip into text. If its daily limit is used up, the browser's own text is used.
+2. Whisper turns the clip into text. On computers the browser's Indian-English recogniser hears it too. A real test had "hotels" heard as "hot dogs" and "place the order" as nonsense, so code picks the reading with more food-ordering words, and Genie sees both. If its daily limit is used up, the browser's own text is used.
 3. Genie answers aloud in one or two sentences, and then listens again.
 4. After 25 seconds of silence Genie rests. Clips are then thrown away on the user's computer until the browser's free recogniser hears "Hey Genie". The free Whisper key allows only 100 recordings a day per model, so it cannot listen for the name.
 

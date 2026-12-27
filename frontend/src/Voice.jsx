@@ -177,6 +177,7 @@ function startSession(mic, latest, setStatus, onEnd) {
   let resumeAt = 0 // Set while paused.
   let working = false
   let ended = false
+  let away = false // Another tab is in front: the microphone is muted until you return.
 
   // The recorder always runs, so the words right after the name are never cut off.
   function newClip() {
@@ -212,7 +213,7 @@ function startSession(mic, latest, setStatus, onEnd) {
   }
   ears.onend = () => { heardFrom = null; setTimeout(listen, 300) } // It stops by itself every minute or so.
   function listen() {
-    if (ended || latest.current.paused) return
+    if (ended || away || latest.current.paused) return
     try { ears.start() } catch { /* Already listening. */ }
   }
 
@@ -246,9 +247,11 @@ function startSession(mic, latest, setStatus, onEnd) {
     working = true
     setStatus('working')
     let text = guess
+    let other = '' // A second reading, so Genie can tell what was meant.
     try {
-      const { text: better } = await api('POST', '/transcribe', await clip)
+      const { text: better, other: second } = await api('POST', `/transcribe?browser=${encodeURIComponent(guess.slice(0, 1000))}`, await clip)
       text = (wasNamed && afterName(better)) || better || guess
+      other = second
     } catch { /* Whisper's daily limit may be used up: keep what the browser heard. */ }
     working = false
     forget()
@@ -257,11 +260,12 @@ function startSession(mic, latest, setStatus, onEnd) {
     if (!text) return talking ? answer() : wait()
     talking = true // Genie's reply opens the next turn.
     setStatus('replying')
-    latest.current.onText(text)
+    latest.current.onText(text, other)
   }
 
   const timer = setInterval(() => {
     const { paused } = latest.current
+    if (away) return
     if (paused || working) { // Genie is thinking or speaking, and must not hear herself.
       if (paused && !resumeAt) ears.abort()
       if (paused) resumeAt = Date.now() + 600 // A short gap before Genie starts to speak is not your turn.
@@ -308,7 +312,16 @@ function startSession(mic, latest, setStatus, onEnd) {
     onEnd()
     if (problem) latest.current.onProblem(problem)
   }
-  const onHide = () => document.hidden && end('Genie stopped listening because you left the page.')
+  function onHide() {
+    away = document.hidden
+    mic.getTracks().forEach((track) => { track.enabled = !away })
+    if (away) ears.abort()
+    else {
+      takeClip()
+      listen()
+      if (!latest.current.paused) answer()
+    }
+  }
   document.addEventListener('visibilitychange', onHide)
 
   newClip()
@@ -328,7 +341,7 @@ export function shortSpeech({ reply, preview }) {
     const { items, total, eta_minutes } = preview.cart
     const names = items.slice(0, 3).map((i) => `${i.quantity} ${i.name.replace(/ \(.*/, '')}`).join(', ')
     const more = items.length > 3 ? ` and ${items.length - 3} more` : ''
-    return `${names}${more}. ${total} rupees, about ${eta_minutes} minutes. Shall I order it?`
+    return `${names}${more}. ${total} rupees, about ${eta_minutes} minutes. Say yes, and I will place it.`
   }
   const plain = withoutIds(reply).replace(/\*|⚠️/g, '').replace(/₹\s?([\d,]+)/g, '$1 rupees')
   const sentences = plain.split(/\n+|(?<=[.!?])\s+/).map((s) => s.replace(/^\s*[-•]\s*/, '').trim()).filter(Boolean)

@@ -119,17 +119,17 @@ python evals/run.py http://localhost:8000
 
 Runs all 40 sample intents through Genie's real chat endpoint, says yes to previews, and grades the outcome against the raw dataset files. It needs a server with a model key in `.env`.
 
-Results of the last full run, 26 Dec 2026, on a local server with free model keys:
+Results of the last full run, 27 Dec 2026, on a local server with free model keys:
 
 | Measure | Result |
 |---|---|
 | Intents run | 40 of 40 |
-| Task success | 39/40 |
+| Task success | 38/40 |
 | Constraint violations | 0 |
 | Average tool calls | 1.8 |
-| Latency of the first reply | median 8.4 s, slowest 63.2 s. Slow replies come from free models timing out and switching to a backup |
-| Cost per intent at list price | $0.00150, from the 35 intents answered by a single Gemini model |
-| Models | gemini-3.5-flash-lite, with gemini-3.1-flash-lite and gpt-oss-120b as backups |
+| Latency of the first reply | median 6.0 s, slowest 12.5 s |
+| Cost per intent at list price | $0.00136, from the 34 intents answered by a single Gemini model |
+| Models | gemini-3.5-flash-lite, with gemini-3.1-flash-lite, gpt-oss-120b and qwen3.8-27b as backups |
 
 How to read this:
 
@@ -148,8 +148,11 @@ How to read this:
 | 5 | 38 of 40 | Both misses were "make it two" with an empty cart. Genie asked "What would you like to order two of?" in plain text, but the grader only accepted its question tool. The grader now accepts a plain question if Genie did nothing else |
 | 6 and 7 | 40 of 40 | |
 | 8 | 39 of 40, after fixing what a browser test of the live site found | Not fixed: for egg fried rice with an egg allergy, Genie named the allergy but suggested "Chicken Fried Rice", which is not on the menu. Nothing was added, and code refuses dishes that do not exist |
+| 9 | 38 of 40, after fixing what a real spoken test found | Not fixed: the egg fried rice miss again. For "make it two" with an empty cart, Genie did ask, but ended with a list of options, which the grader does not count |
 
 That browser test found three things the 40 intents do not cover: "order me dinner" got a dish instead of a question, a swap lost the quantity and the "in 30 minutes" limit, and the web page hid the warning about a price limit said in chat. All three are fixed.
+
+The spoken test, by a person with an Indian accent, found more. "Hotels" was heard as "hot dogs", and "place the order" as nonsense, so two recognisers now listen and the more sensible reading wins. A misheard sentence between the preview and the yes made Genie repeat the preview, so the order now keeps waiting for its yes. Genie also learned that "hotel" means restaurant in India.
 
 After run 5, repeating "something nice" 12 times showed Genie listing dishes instead of asking in 2 of them. Code now allows only a question for requests that vague.
 
@@ -164,7 +167,7 @@ Some intents name a dish nobody in that city sells, such as chicken biryani in D
 - **A cart can mix restaurants.** One yes places one order per restaurant. The budget and ₹2,000 checks use the whole cart, so splitting an order cannot avoid them.
 - **Budget** is optional. It only decides when Genie asks a second time.
 - **Distances** use your exact position if you chose "Use my current location", and otherwise the city centre.
-- **Outside services:** while you talk to Genie, your browser's own speech service (Google in Chrome, Microsoft in Edge) also listens, so that "Hey Genie" works. The microphone is off until you choose to talk, and stops when you leave the page. Voice recordings go to Groq to become text and are not stored by Twiggy. The location button sends your position to OpenStreetMap to look up the street.
+- **Outside services:** while you talk to Genie, your browser's own speech service (Google in Chrome, Microsoft in Edge) also listens, so that "Hey Genie" works. The microphone is off until you choose to talk, and is muted while another tab is in front. Voice recordings go to Groq to become text and are not stored by Twiggy. The location button sends your position to OpenStreetMap to look up the street.
 - **Delivery** is only within the user's city.
 - **The order simulator** is compressed: a full delivery takes 4 minutes. Orders can be cancelled for the first 90 seconds.
 
@@ -173,6 +176,7 @@ Some intents name a dish nobody in that city sells, such as chicken biryani in D
 | Date | Tool | Used for |
 |---|---|---|
 | 24 Dec 2026 | Claude Code (Claude Opus 5.6) | Dataset analysis, stack choice, and writing the backend, MCP server, Genie agent, web app, evals, tests and docs |
+| 27 Dec 2026 | Claude Code (Claude Opus 5.6) | Fixes from a spoken test: accents, repeated previews, listing restaurants |
 | 26 Dec 2026 | Claude Code (Claude Opus 5.6) | Shorter sign up, guide for new users, Genie as a spoken waiter |
 | 25 Dec 2026 | Claude Code (Claude Opus 5.6) | Nearby food screen, address form, voice input with Whisper, carts with several restaurants |
 | 24 Dec 2026 | Google Stitch | Screen designs the web app is based on |

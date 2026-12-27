@@ -25,12 +25,13 @@ export default function Chat({ messages, busy, say, cart, changeCart, hasOrders,
   const [speaking, setSpeaking] = useState(false)
   const end = useRef(null)
   const greeted = useRef(false)
+  const otherReading = useRef('')
   const input = useRef(null)
   const newest = messages.at(-1)
   const last = messages.findLast((m) => m.role !== 'news') // News must not hide the Yes button of a preview.
   const waiter = useConversation({
     paused: busy || speaking || spoken,
-    onText: (heard) => { setProblem(''); setText(heard); setSpoken(true) },
+    onText: (heard, other) => { setProblem(''); setText(heard); otherReading.current = other; setSpoken(true) },
     onProblem: setProblem,
   })
 
@@ -74,7 +75,8 @@ export default function Chat({ messages, busy, say, cart, changeCart, hasOrders,
     stopSpeaking()
     setView('chat')
     if (waiter.on) sayOneMoment()
-    const answer = await say(message, waiter.on)
+    const answer = await say(message, waiter.on, spoken ? otherReading.current : '')
+    otherReading.current = ''
     if ((readAloud || waiter.on) && answer?.reply) speak(shortSpeech(answer), setSpeaking)
   }
 

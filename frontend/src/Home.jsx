@@ -89,7 +89,7 @@ export default function Home({ profile, onProfile, onLogOut }) {
     }
   }
 
-  async function say(text, spoken = false) {
+  async function say(text, spoken = false, heard_as = '') {
     if (busy || !text.trim()) return
     setBusy(true)
     const id = crypto.randomUUID()
@@ -97,7 +97,7 @@ export default function Home({ profile, onProfile, onLogOut }) {
     let reply = ''
     let preview
     try {
-      await stream('POST', '/chat', { message: text, spoken }, (event) => {
+      await stream('POST', '/chat', { message: text, spoken, heard_as }, (event) => {
         if (event.type === 'text') {
           reply += event.delta
           // The preview card already shows this text's content.

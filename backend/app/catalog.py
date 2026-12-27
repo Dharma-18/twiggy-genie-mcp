@@ -20,7 +20,7 @@ FILLER_WORDS = {
     "a", "an", "and", "any", "dish", "dishes", "food", "for", "from", "good", "me", "meal",
     "of", "or", "order", "restaurant", "some", "something", "the", "with",
     # Assistants put these in the query, but no dish is called that.
-    "breakfast", "cheap", "dinner", "friendly", "hot", "light", "lunch", "mild", "option", "snack", "spicy", "without",
+    "breakfast", "cheap", "dinner", "friendly", "hot", "hotel", "light", "lunch", "mild", "near", "nearby", "option", "snack", "spicy", "without",
 }
 DIET_WORDS = {"jain": "jain", "vegetarian": "veg", "eggetarian": "eggetarian"}
 

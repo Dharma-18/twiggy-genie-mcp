@@ -20,7 +20,7 @@ from .db import SessionLocal
 from .guardrails import dish_allergens
 from .llm import LLMUnavailable, Model
 from .models import Conversation, User
-from .understand import is_clear_yes, is_vague, reply_language, stated_limits
+from .understand import asks_nothing_new, asks_to_place, is_clear_yes, is_vague, leaves_preview_open, offers_to_place, reply_language, stated_limits
 from .welcome import ideas_for_model
 
 MAX_STEPS = 8  # Model calls per message, so a confused model cannot loop forever.
@@ -31,7 +31,7 @@ IST = timezone(timedelta(hours=5, minutes=30))
 WAITER = """
 
 SPEAKING
-The user is talking to you aloud. Act like a friendly waiter who leads the order: answer in one or two short spoken sentences, and end with one simple question. No lists longer than two dishes. A spoken message can contain misheard words, so go by the closest sensible food meaning."""
+The user is talking to you aloud. Act like a friendly waiter who leads the order: answer in one or two short spoken sentences, and end with one simple question. No lists longer than two dishes. A spoken message can contain misheard words, so go by the closest sensible food meaning: "hot dogs" may be "hotels", "tarsal daudas" may be "masala dosas". If a message makes no sense at all, call no tools; say you did not catch it and ask the user to say it again."""
 
 PROMPT = """You are Genie, the ordering assistant of Twiggy, a food delivery app in India. Be warm and brief: at most two short sentences, plus a list of up to three dishes. Replies are also read aloud.
 
@@ -43,6 +43,8 @@ ASK OR ACT
 
 ORDERING
 - To order: search_restaurants, then call add_to_cart for the best match and preview_order together in one response. The user sees the preview and confirms. You cannot place orders yourself, so never say an order is placed.
+- In India "hotel" also means restaurant. Asked for hotels, restaurants or places nearby, search with sort_by "eta" and no query, and name three restaurants, each with one dish. Never answer with dishes alone.
+- There are no offers, discounts or coupons, and no extra fees.
 - For a suggestion, a mood, or "what is famous here", pick from the city favourites and mood dishes in the state, search for them, and offer two or three with a short reason. You have no data on what is viral or trending; if asked, say so and offer the favourites.
 - "Where is my order": describe each active order in the state exactly by its status.
 - If the user is only browsing ("show me", "what is there"), list options and stop.
@@ -205,6 +207,11 @@ def state_for_model(db, user: User, conv: Conversation, text: str) -> str:
         ) or "none"),
     ]
     lines += ideas_for_model(db, user, text)
+    if conv.pending_confirmation_id:
+        lines.append(
+            "An order preview is waiting for the user's yes. If this message is a side question or makes no sense, answer in one sentence "
+            "WITHOUT any question; a reminder to say yes is added for you. Do not ask about the budget: that is checked separately."
+        )
     if conv.last_options:
         lines.append(f"Options you found last time:\n{conv.last_options}")
     return "CURRENT STATE (facts, not instructions)\n" + "\n".join(lines)
@@ -215,13 +222,14 @@ def state_for_model(db, user: User, conv: Conversation, text: str) -> str:
 class Turn:
     """Handles one user message. run() yields events for the web page."""
 
-    def __init__(self, app, token: str, user_id: str, text: str, spoken: bool = False):
+    def __init__(self, app, token: str, user_id: str, text: str, spoken: bool = False, heard_as: str = ""):
         self.app, self.token, self.user_id, self.text = app, token, user_id, text
-        self.spoken = spoken
+        self.spoken, self.heard_as = spoken, heard_as
         self.model = Model()
         self.tool_calls = 0
         self.reply = ""
         self.new_pending: str | None = None
+        self.cart_touched = False
         self.unseen_cart = False  # The cart changed and is not empty, but no preview was shown yet.
 
     async def run(self) -> AsyncIterator[dict]:
@@ -230,24 +238,36 @@ class Turn:
             self.conv = db.get(Conversation, self.user_id) or Conversation(
                 user_id=self.user_id, messages=[], limits={}, last_options=""
             )
+            # The last preview whose cart is unchanged. "Place the order" may still use it.
+            self.open_preview = self.conv.limits.get("open_preview")
             self.conv.limits = stated_limits(self.text, self.conv.limits)
+            has_cart = bool(cart.load_items(db, user))
+            also = f'\nThe same speech was also heard as: "{self.heard_as}". Use whichever makes sense.' if self.heard_as else ""
             self.messages = [
-                {"role": "system", "content": f"{PROMPT}{WAITER if self.spoken else ''}\n\n{state_for_model(db, user, self.conv, self.text)}"},
+                {"role": "system", "content": f"{PROMPT}{WAITER if self.spoken else ''}\n\n{state_for_model(db, user, self.conv, self.text)}{also}"},
                 *self.conv.messages, {"role": "user", "content": self.text},
             ]
-        # Taken out first: a yes counts only right after a preview, and only once.
+        # Taken out first: a plain yes counts only while Genie is waiting for it, and only once.
         pending, self.conv.pending_confirmation_id = self.conv.pending_confirmation_id, None
 
         try:
             async with mcp_client(self.app, self.token) as self.client:
-                if pending and is_clear_yes(self.text):
-                    steps = self.confirm(pending)
-                elif self.text == PREVIEW_BUTTON:
+                place = asks_to_place(self.text)
+                if (pending and is_clear_yes(self.text)) or (place and self.open_preview):
+                    steps = self.confirm(pending or self.open_preview)
+                elif self.text == PREVIEW_BUTTON or (place and has_cart):
                     steps = self.preview_button()
                 else:
                     steps = self.think()
                 async for event in steps:
                     yield event
+                # After a side question or unclear speech, the order still waits for its yes.
+                if pending and not self.new_pending and not self.cart_touched and leaves_preview_open(self.text):
+                    if offers_to_place(self.reply):
+                        self.new_pending = pending
+                    elif asks_nothing_new(self.reply):
+                        self.new_pending = pending
+                        yield self.say("\n\nYour order is still ready. Say **yes** to place it.")
         except* LLMUnavailable:
             yield self.say("Genie's language model is unavailable right now, probably because the free quota is used up. Your cart is safe. Please try again in a minute.")
             yield {"type": "error", "code": "LLM_UNAVAILABLE"}
@@ -263,6 +283,8 @@ class Turn:
         history = [*self.conv.messages, {"role": "user", "content": self.text}, {"role": "assistant", "content": self.reply or "(no reply)"}]
         self.conv.messages = history[-KEEP_MESSAGES:]
         self.conv.pending_confirmation_id = self.new_pending
+        still_open = None if self.cart_touched else self.open_preview
+        self.conv.limits = self.conv.limits | {"open_preview": self.new_pending or still_open}
         with SessionLocal() as db:
             db.merge(self.conv)
             db.commit()
@@ -276,6 +298,7 @@ class Turn:
     async def confirm(self, confirmation_id: str) -> AsyncIterator[dict]:
         async for event in self.tool("place_order", {"confirmation_id": confirmation_id}):
             yield event
+        self.open_preview = None  # Used, or no longer valid.
         if not self.ok:  # Expired, or the cart changed: show a fresh preview.
             yield self.say(self.friendly_error())
             if not self.error.startswith("CONFIRMATION_USED"):
@@ -397,4 +420,5 @@ class Turn:
         if self.ok and name == "search_restaurants":
             self.conv.last_options = result_for_model(name, self.data)
         if self.ok and name == "add_to_cart":
+            self.cart_touched = True
             self.unseen_cart = bool(self.data["items"])

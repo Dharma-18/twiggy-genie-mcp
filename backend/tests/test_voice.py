@@ -26,8 +26,8 @@ def send(user, body=b"sound", kind="audio/webm;codecs=opus", headers=None):
 
 def test_speech_becomes_text_and_silence_is_dropped(agent, monkeypatch):
     seen = use_service(monkeypatch, 200)
-    assert send(agent()).json() == {"text": "Two gulab jamun."}
-    assert "Gulab Jamun" in seen[0] and "(Large)" not in seen[0] and "speech.webm" in seen[0]
+    assert send(agent(city="Chennai")).json() == {"text": "Two gulab jamun.", "other": ""}
+    assert "Idli Sambar" in seen[0] and "place the order" in seen[0] and "(Large)" not in seen[0] and "speech.webm" in seen[0]
 
 
 def test_second_model_is_tried(agent, monkeypatch):
@@ -44,3 +44,16 @@ def test_bad_recordings_and_strangers_are_refused(agent, monkeypatch):
     assert send(user, body=b"x" * (voice.MAX_BYTES + 1)).status_code == 413
     assert send(user, headers={}).status_code == 401
     assert not seen
+
+
+def test_the_more_sensible_reading_wins(agent):
+    """Real mishearings from a test with an Indian accent."""
+    for whisper, browser in [
+        ("For me, nearby hot dogs.", "for me nearby hotels"),
+        ("Also, I added two Cots and Tarsal Daudas.", "also add to cart masala dosa"),
+        ("Suni Sun Viva Rizes", "yes yes place the order"),
+    ]:
+        assert voice.best_reading(whisper, browser, "Chennai") == (browser, whisper)
+    assert voice.best_reading("Two gulab jamun.", "to glob jam on", "Chennai") == ("Two gulab jamun.", "to glob jam on")
+    assert voice.best_reading("Yes.", "yes", "Chennai") == ("Yes.", "")
+    assert voice.best_reading("Yes.", "", "Chennai") == ("Yes.", "")

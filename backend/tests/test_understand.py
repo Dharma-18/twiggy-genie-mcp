@@ -1,9 +1,9 @@
 import pytest
 
-from app.understand import is_clear_yes, is_vague, reply_language, stated_limits
+from app.understand import asks_to_place, is_clear_yes, is_vague, offers_to_place, reply_language, stated_limits
 
 
-@pytest.mark.parametrize("text", ["yes", "Yes!", "yes please", "ok place the order", "Confirm", "haan ji", "haan kar do", "हाँ", "go ahead, yes"])
+@pytest.mark.parametrize("text", ["yes", "Yes!", "yes please", "ok place the order", "Confirm", "haan ji", "haan kar do", "हाँ", "go ahead, yes", "yes yes", "Okay, place the order.", "yes that's all, place the order", "seri", "aama place the order"])
 def test_yes(text):
     assert is_clear_yes(text)
 
@@ -51,3 +51,16 @@ def test_reply_language(text, language):
 def test_vague_requests():
     assert all(is_vague(t) for t in ("something nice", "I'm hungry", "Order me dinner", "lunch please", "Surprise me!", "Hey Genie, let's order something", "kuch accha khana chahiye"))
     assert not any(is_vague(t) for t in ("something spicy", "make it two", "a light jain lunch", "dinner under 300", "a dessert", "under 300", "", "हाँ", "nice biryani"))
+
+
+def test_asking_to_place_the_order():
+    assert all(asks_to_place(t) for t in ("okay place the order", "Confirm my order", "place it"))
+    assert not any(asks_to_place(t) for t in ("yes", "place the order but remove the dosa", "don't place the order", "place the order?"))
+
+
+def test_which_questions_a_yes_may_answer():
+    assert offers_to_place("No coupons right now. Shall we go ahead and place your order?")
+    assert not any(offers_to_place(t) for t in (
+        "Would you like a gulab jamun?", "Shall I add a drink and place it?", "Would you like to remove a dish or place it as is?",
+        "Did you like it? Shall I place it?", "Your order is placed.",
+    ))

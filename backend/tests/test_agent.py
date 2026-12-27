@@ -80,13 +80,45 @@ def test_model_never_gets_place_order(chat):
     assert "Sorry" in text and orders_of(c) == []
 
 
-@pytest.mark.parametrize("reply", ["yes but make it two", "no", "how spicy is it?"])
+@pytest.mark.parametrize("reply", ["yes but make it two", "no", "no, how spicy is it?"])
 def test_anything_but_yes_goes_back_to_the_model(chat, reply):
     c = chat()
     c.say("dosa", ADD, PREVIEW)
     c.say(reply, "Okay.")
     c.say("yes", "What would you like?")  # The preview is no longer the last thing shown.
     assert orders_of(c) == []
+
+
+def test_side_question_or_unclear_speech_keeps_the_order_waiting(chat):
+    c = chat()
+    c.say("dosa", ADD, PREVIEW)
+    assert "still ready" in c.say("any discounts?", "There are no offers.") and c.events[-1]["awaiting_confirmation"]
+    assert "still ready" in c.say("suni sun viva rizes", "Sorry, I did not catch that. Could you please say it again?")
+    assert "placed" in c.say("yes yes") and len(orders_of(c)) == 1
+
+
+def test_yes_to_another_question_does_not_place_the_order(chat):
+    c = chat()
+    c.say("dosa", ADD, PREVIEW)
+    c.say("any drinks?", "No drinks. Would you like a gulab jamun?")
+    c.say("yes", "Which one?")
+    assert orders_of(c) == []
+    c.user.call("add_to_cart", dish_id="D0001", quantity=0, mode="set")
+    c.say("dosa", ADD, PREVIEW)
+    assert orders_of(c) == []
+    assert "placed" in c.say("okay, place the order")  # This can only mean the cart.
+
+
+def test_place_the_order_shows_a_preview_if_none_is_valid(chat):
+    c = chat()
+    c.user.call("add_to_cart", dish_id="D0001")
+    assert "Reply **yes**" in c.say("place the order") and orders_of(c) == []  # No model needed.
+    c.say("make it two", [("add_to_cart", {"dish_id": "D0001"})], "Done.")
+    assert "₹686" in c.say("place the order") or len(orders_of(c)) == 1
+    c.user.client.post("/api/chat/welcome", headers=c.user.headers)
+    before = len(orders_of(c))
+    c.user.call("add_to_cart", dish_id="D0001")
+    assert "Reply **yes**" in c.say("place the order") and len(orders_of(c)) == before
 
 
 def test_preview_button_needs_no_model(chat):
