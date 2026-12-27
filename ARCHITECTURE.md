@@ -12,7 +12,11 @@ Short answers to the three questions this design raises most:
 
 ## Overview
 
-```mermaid
+![Assistants reach the MCP server with a token. The web app reaches the REST API, and through it Genie, which uses the same MCP server. MCP and REST share the services, the guardrails and the Postgres database.](docs/overview.png)
+
+<details><summary>Diagram source (Mermaid)</summary>
+
+```text
 flowchart LR
     A[Claude, Cursor, MCP Inspector] -->|Bearer token| M["/mcp: 8 tools"]
     W[Genie web app, React] --> R["/api: REST"]
@@ -25,6 +29,8 @@ flowchart LR
     S --> K[guardrails.py]
     S --> D[(Postgres)]
 ```
+
+</details>
 
 Everything runs in one FastAPI process. REST and MCP are thin layers over the same services, so a rule cannot hold in one and be missing from the other.
 
@@ -50,7 +56,11 @@ Everything runs in one FastAPI process. REST and MCP are thin layers over the sa
 
 ## How an MCP order works
 
-```mermaid
+![An order over MCP: search, add to cart, preview with a confirmation id, the user says yes, then place the order. Above ₹2,000 or the budget the user is asked again.](docs/mcp-order.png)
+
+<details><summary>Diagram source (Mermaid)</summary>
+
+```text
 sequenceDiagram
     participant U as User
     participant A as AI assistant
@@ -72,11 +82,17 @@ sequenceDiagram
     end
 ```
 
+</details>
+
 The token alone decides who the user is. No tool accepts a user id, so an assistant cannot act for someone else. Diet, allergies and address come from that user's profile, and an assistant can make the diet stricter but never looser.
 
 ## Data model
 
-```mermaid
+![Users have cart items, order previews, orders and one conversation. Restaurants serve dishes, dishes are in cart items, and a preview becomes an order.](docs/data-model.png)
+
+<details><summary>Diagram source (Mermaid)</summary>
+
+```text
 erDiagram
     USERS ||--o{ CART_ITEMS : has
     USERS ||--o{ ORDER_PREVIEWS : confirms
@@ -86,6 +102,8 @@ erDiagram
     DISHES ||--o{ CART_ITEMS : in
     ORDER_PREVIEWS ||--o| ORDERS : becomes
 ```
+
+</details>
 
 | Table | Holds | Worth knowing |
 |---|---|---|
@@ -104,7 +122,11 @@ erDiagram
 
 **Status** is not stored. It is calculated from the time since the order was placed:
 
-```mermaid
+![Placed, accepted after 30 seconds, preparing after 90, out for delivery after 150, delivered after 240. The user can cancel while placed or accepted.](docs/order-status.png)
+
+<details><summary>Diagram source (Mermaid)</summary>
+
+```text
 stateDiagram-v2
     [*] --> PLACED
     PLACED --> ACCEPTED: 30 s
@@ -116,6 +138,8 @@ stateDiagram-v2
     DELIVERED --> [*]
     CANCELLED --> [*]
 ```
+
+</details>
 
 There is no background job that could stop, so a restart or a sleeping server never loses or delays a change. The live stream works out when the next change is due and sleeps until then, instead of asking the database again and again.
 
