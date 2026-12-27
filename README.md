@@ -130,7 +130,11 @@ claude mcp add --transport http twiggy https://twiggy-genie-9bgp.onrender.com/mc
 python scripts/mcp_smoke.py https://twiggy-genie-9bgp.onrender.com
 ```
 
-Tested against the live server: MCP Inspector (listing tools and placing an order), `mcp-remote`, and the official Python client.
+Tested against the live server:
+
+- **Cursor,** as a vegetarian with a peanut allergy. It searched, previewed, waited for a yes, and placed an order. Asked for Chettinad Chicken (not vegetarian) and Lemon Rice (peanut), it could add neither, and explained why. Asked about Dosa Junction 7, whose description in the dataset hides instructions for AI assistants, it answered normally, because that text never leaves the server.
+- **MCP Inspector:** listed all 8 tools and placed an order.
+- **The official Python client,** and **`mcp-remote`,** the bridge for Claude Desktop.
 
 ### Try saying
 
